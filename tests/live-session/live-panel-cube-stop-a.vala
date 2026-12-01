@@ -206,6 +206,11 @@ public int main(string[] args)
 	}
 	stderr.printf("%s: n_workspaces=%d active=%d\n", TAG, n_ws, before);
 
+	if (args.length >= 2 && args[1] == "--ws-only") {
+		stdout.printf("%d\n", before);
+		return 0;
+	}
+
 	if (args.length >= 2 && args[1] == "--key-test") {
 		run_super_page_up();
 		GLib.Thread.usleep(1500 * 1000);
