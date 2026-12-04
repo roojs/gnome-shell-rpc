@@ -47,6 +47,20 @@ private static string ydotool_env()
 		socket, wayland, runtime);
 }
 
+private static string read_overview_active()
+{
+	var sh = "busctl --user get-property org.gnome.Shell /org/gnome/Shell "
+		+ "org.gnome.Shell OverviewActive 2>/dev/null";
+	try {
+		int st;
+		string o, e;
+		Process.spawn_command_line_sync(sh, out o, out e, out st);
+		return o.strip();
+	} catch (GLib.Error err) {
+		return "";
+	}
+}
+
 private static int ydotool_cmd(string sh)
 {
 	var st = Posix.system(sh);
@@ -139,6 +153,13 @@ private static int run_super_page_up()
 	var env = ydotool_env();
 	/* KEY_SUPER 125, KEY_PAGEUP 104 on the VM layout. */
 	var sh = "%s ydotool key 125:1 104:1 104:0 125:0".printf(env);
+	return ydotool_cmd(sh);
+}
+
+private static int run_super_overview_toggle()
+{
+	var env = ydotool_env();
+	var sh = "%s ydotool key 125:1 125:0".printf(env);
 	return ydotool_cmd(sh);
 }
 
@@ -248,8 +269,8 @@ public int main(string[] args)
 			stderr.printf("%s: warn overview-active %s\n", TAG, e.message);
 		}
 		stderr.printf("%s: overview-active before-open %s\n", TAG, ov_out.strip());
-		if (ov_out.index_of("true") >= 0) {
-			/* Startup or stale overview breaks cube drags until toggled. */
+		if (ov_out.index_of("true") >= 0 && !ydotool_overview) {
+			/* Startup overview breaks compositor hdrag until toggled; seat path keeps it. */
 			ydotool_cmd(ydotool_env() + " ydotool key 125:1 125:0");
 			GLib.Thread.usleep(1500 * 1000);
 			ov_out = "";
@@ -261,10 +282,17 @@ public int main(string[] args)
 			}
 			stderr.printf("%s: overview-active after-desk %s\n", TAG, ov_out.strip());
 		}
-		Posix.system(
-			"busctl --user set-property org.gnome.Shell /org/gnome/Shell "
-			+ "org.gnome.Shell OverviewActive b true 2>/dev/null");
-		GLib.Thread.usleep(ydotool_overview ? 2000 * 1000 : 2500 * 1000);
+		if (ydotool_overview) {
+			if (ov_out.index_of("true") < 0) {
+				run_super_overview_toggle();
+				GLib.Thread.usleep(2000 * 1000);
+			}
+		} else {
+			Posix.system(
+				"busctl --user set-property org.gnome.Shell /org/gnome/Shell "
+				+ "org.gnome.Shell OverviewActive b true 2>/dev/null");
+			GLib.Thread.usleep(2500 * 1000);
+		}
 		ov_out = "";
 		try {
 			Process.spawn_command_line_sync(
@@ -281,6 +309,8 @@ public int main(string[] args)
 			} else if (ydotool_hdrag_changes_ws(before, 240, 400, 800, 400, out after)) {
 				path = "overview-ydotool-reverse";
 			}
+			stderr.printf("%s: overview-active after-ydotool %s\n",
+				TAG, read_overview_active());
 		} else if (drag_changes_ws(before, 800, 400, 240, 400, out after)) {
 			path = "overview";
 		} else if (drag_changes_ws(before, 240, 400, 800, 400, out after)) {
