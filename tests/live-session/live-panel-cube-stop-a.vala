@@ -1,6 +1,6 @@
 /**
- * Stop A bar on a live gsr-client session: ydotool drags (not smoke,
- * not compositor pointer_drag) and compositor-backed workspace index.
+ * Engineering probe on a live gsr-client session. A workspace change
+ * here does not replace checking the rotation on the VM console.
  *
  *   YDOTOOL_SOCKET=/tmp/ydotool.sock \
  *   MUTTER_RPC_SOCKET=$XDG_RUNTIME_DIR/mutter-rpc.sock \
@@ -35,27 +35,18 @@ private static string ydotool_env()
 	if (socket == null) {
 		socket = "/tmp/ydotool.sock";
 	}
-	var wayland = GLib.Environment.get_variable("WAYLAND_DISPLAY");
-	if (wayland == null) {
-		wayland = "wayland-0";
-	}
-	var runtime = GLib.Environment.get_variable("XDG_RUNTIME_DIR");
-	if (runtime == null) {
-		runtime = "/run/user/1000";
-	}
-	return "env YDOTOOL_SOCKET='%s' WAYLAND_DISPLAY='%s' XDG_RUNTIME_DIR='%s'".printf(
-		socket, wayland, runtime);
+	return "env YDOTOOL_SOCKET=" + GLib.Shell.quote(socket);
 }
 
 private static string read_overview_active()
 {
 	var sh = "busctl --user get-property org.gnome.Shell /org/gnome/Shell "
-		+ "org.gnome.Shell OverviewActive 2>/dev/null";
+		+ "org.gnome.Shell OverviewActive";
 	try {
 		int st;
 		string o, e;
 		Process.spawn_command_line_sync(sh, out o, out e, out st);
-		return o.strip();
+		return st == 0 ? o.strip() : "";
 	} catch (GLib.Error err) {
 		return "";
 	}
@@ -87,23 +78,18 @@ private static bool compositor_hdrag(double x0, double y0, double x1, double y1)
 private static int run_ydotool_hdrag(int x0, int x1, int y)
 {
 	var env = ydotool_env();
-	var sh = "%s ydotool mousemove -a %d %d && ".printf(env, x0, y);
-	sh += "%s ydotool click 0xC0:1 0 && sleep 0.1 && ".printf(env);
+	/* Button flags: 0x40 is down only, 0x80 is up only.
+	 * 0xC0 is a complete click even with the old ":1"/":0" suffix. */
+	var sh = "%s ydotool mousemove -a -- %d %d && sleep 0.1 && ".printf(env, x0, y);
+	sh += "%s ydotool click 0x40 || exit $?; ".printf(env);
+	var release = env + " ydotool click 0x80";
+	sh += "trap %s EXIT; sleep 0.1 && ".printf(GLib.Shell.quote(release));
 	var step = x0 > x1 ? -40 : 40;
 	for (int x = x0 + step; step > 0 ? x <= x1 : x >= x1; x += step) {
-		sh += "%s ydotool mousemove -a %d %d && sleep 0.06 && ".printf(
+		sh += "%s ydotool mousemove -a -- %d %d && sleep 0.06 && ".printf(
 			env, x, y);
 	}
-	sh += "%s ydotool click 0xC0:0 0".printf(env);
-	return ydotool_cmd(sh);
-}
-
-private static int run_ydotool_click(int x, int y)
-{
-	var env = ydotool_env();
-	var sh = "%s ydotool mousemove -a %d %d && ".printf(env, x, y);
-	sh += "%s ydotool click 0x41:1 0 && sleep 0.05 && ".printf(env);
-	sh += "%s ydotool click 0x41:0 0".printf(env);
+	sh += "trap - EXIT && " + release;
 	return ydotool_cmd(sh);
 }
 
@@ -206,6 +192,15 @@ public int main(string[] args)
 	}
 
 	ws_client = client;
+	if (args.length >= 2 && args[1] == "--ws-only") {
+		var index = workspace_index();
+		if (index < 0) {
+			return 1;
+		}
+		stdout.printf("%d\n", index);
+		return 0;
+	}
+
 	Posix.system("gsettings set org.gnome.mutter dynamic-workspaces false");
 	Posix.system("gsettings set org.gnome.desktop.wm.preferences num-workspaces 4");
 	GLib.Thread.usleep(500 * 1000);
@@ -226,11 +221,6 @@ public int main(string[] args)
 		return 1;
 	}
 	stderr.printf("%s: n_workspaces=%d active=%d\n", TAG, n_ws, before);
-
-	if (args.length >= 2 && args[1] == "--ws-only") {
-		stdout.printf("%d\n", before);
-		return 0;
-	}
 
 	if (args.length >= 2 && args[1] == "--key-test") {
 		run_super_page_up();
@@ -301,16 +291,29 @@ public int main(string[] args)
 			/* already logged */
 		}
 		stderr.printf("%s: overview-active after-open %s\n", TAG, ov_out.strip());
+		if (ydotool_overview && ov_out.strip() != "b true") {
+			stderr.printf("%s: miss overview-not-open\n", TAG);
+			return 1;
+		}
+		before = workspace_index();
+		if (before < 0) {
+			return 1;
+		}
 	}
 	if (!panel_only) {
 		if (ydotool_overview) {
 			if (ydotool_hdrag_changes_ws(before, 800, 400, 240, 400, out after)) {
 				path = "overview-ydotool";
-			} else if (ydotool_hdrag_changes_ws(before, 240, 400, 800, 400, out after)) {
+			} else if (read_overview_active() == "b true"
+					&& ydotool_hdrag_changes_ws(before, 240, 400, 800, 400, out after)) {
 				path = "overview-ydotool-reverse";
 			}
-			stderr.printf("%s: overview-active after-ydotool %s\n",
-				TAG, read_overview_active());
+			var overview_after = read_overview_active();
+			stderr.printf("%s: overview-active after-ydotool %s\n", TAG, overview_after);
+			if (overview_after != "b true") {
+				stderr.printf("%s: miss overview-closed before=%d after=%d\n", TAG, before, after);
+				return 1;
+			}
 		} else if (drag_changes_ws(before, 800, 400, 240, 400, out after)) {
 			path = "overview";
 		} else if (drag_changes_ws(before, 240, 400, 800, 400, out after)) {

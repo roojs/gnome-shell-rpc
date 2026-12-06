@@ -32,13 +32,15 @@ Close this bug only when **every** line is satisfied on the **same** live sessio
 
 `tests/live-session/live-panel-cube-stop-a`, `Gsr-Clutter-Actor.pointer_hdrag`, `Meta-Display.get_active_workspace_index`, `ydotool`, and compositor RPC clients are allowed for engineering only. A harness `ok` or `before=N after=M` is **not** stop A and must not be written as “fixed” or “CLOSED — stop A” in this file.
 
-## Status (2026-11-22)
+## Status (2026-12-06, VM time)
 
-**OPEN — not stop A, not stop B.** VM `/usr` matches tree (`meson install` 2026-11-24). After `systemctl --user restart org.gnome.ShellRpc@wayland`, compositor `pointer_hdrag` moves workspace (overview `0→3`, panel `1→2` on 2026-11-25). **Wayland seat input (`ydotool`, same geometry) does not** — panel and overview horizontal drags leave workspace unchanged while hdrag works on the same session. That is the live stop-A gap (user path ≈ seat, not hdrag). Long session still needs `ShellRpc` restart. Console verify + seat path fix still open.
+**CLOSED — Stop A.** On the VM's active GDM `gsr` Wayland login, Desktop Cube v35 was `ACTIVE`. Opened overview with Super through the VM console, then dragged the cube from `(800, 400)` to `(240, 400)` with one held left button on the QEMU USB tablet. The console frames show the faces rotating mid-drag and the workspace selection moving from the first to the second thumbnail. The overview stayed open. This used the VM's input seat, with no pointer RPC or shell smoke.
 
-**Out of scope for stop A (stop B if demanded):** wallpaper drag with DING on — extension listens on `_backgroundGroup` only; DING covers it.
+Console captures on the host: `/tmp/gsr-cube-overview-before.png`, `/tmp/gsr-cube-overview-during.png`, `/tmp/gsr-cube-overview-after.png`.
 
-Installed client (2026-11-20): construct-chain skip, `signals.js` bind wrap, keybinding TLS, state packing, mapped-guard — still the candidate fix set; **unproven on stop A bar.**
+Exact build tested: VM `/usr` install from 2026-11-29 21:46 HKT. SHA-256: `gsr-client` `410697d2943a225ce8b1366303579726cb7605903f5be3d7035748178771f76d`; `gsr-server` `4639b936dd5bb50a32fe4a6761784640254dfd35b463be652f55acea89e68ee1`. No additional product change was needed.
+
+Wallpaper drag while DING covers `_backgroundGroup` was not tested and is outside this fix.
 
 Do not add a `ClickGesture.enabled` Vala property. Do not rename `gsr_key_binding_enter` / `gsr_key_binding_leave`. Do not `pkill -f gsr-server` while a user session is up.
 
@@ -71,11 +73,9 @@ Packing only repairs path B. Path A already had state; pre-apply it could reach 
 
 With DING enabled, path A is usually unreachable on the desktop. Real-session cube swipe is mostly **panel path B** or overview.
 
-### Live session: compositor virtual vs seat (2026-11-25)
+### Live session: the old harness did not hold the button
 
-On `alan@192.168.122.115` after `ShellRpc` restart, `Gsr-Clutter-Actor.pointer_hdrag` on overview/panel moves workspace; **ydotool** drags at the same stage coordinates do not. Paced hdrag (80ms/step on server) still works — not a burst-vs-async artifact. Stop A needs the **seat** path (console/ydotool), not hdrag alone. Same class as [`2026-10-08-volume-slider-drawing.md`](done/2026-10-08-volume-slider-drawing.md) (server click coords vs window/surface events missing client actors).
-
-**2026-11-29 (updated):** `busctl` `OverviewActive` + ydotool drag tends to **close overview** (`b true` → `false`) with no ws change — wrong overview state for cube. **Super**-opened overview stays `b true` through the same ydotool geometry but **ws still unchanged** (`0→0`). `set_label_actor` wire fix cleared hover `-32602`; seat path is not hover RPC anymore. Next: seat events on client `DragGesture` (`began`/`updated`) with Super-open overview.
+The VM's `ydotool click 0xC0:1 0` emitted both `BTN_LEFT=1` and `BTN_LEFT=0` before the first motion. `0xC0:0` was another complete click. Those runs did not establish a seat-to-client delivery or coordinate bug. The corrected harness uses `0x40` for press and `0x80` for release; a raw input trace confirmed press, motion, then release. The visible result above was reproduced independently with the VM console tablet.
 
 ### `DragGesture._handleEvent` contract (VM extension)
 
@@ -293,14 +293,6 @@ miss Error: miss overview-swipe
 
 `tests/live-session/live-panel-cube-stop-a` — engineering harness on `wayland-0`; **does not** close stop A.
 
-## Still open
-
-Nothing in the swipe path on the build client. The 10:45 run printed `ok`.
-
-Installed `/usr` build 2026-11-20 09:30 includes construct-chain skip, `signals.js` `bind_property` wrap, and keybinding name TLS. **Stop A** only when the checklist above is met on a GDM login session (overview visible, overview cube swipe).
-
-A drag on the desktop while DING is mapped hits DING's window, not `_backgroundGroup`. Stop B if the user must swipe the wallpaper with DING on.
-
 ## LLM efforts
 
 - 2026-11-13 10:45. Headless `cube-swipe` on VM: overview swipe OK (`began=1 updated=13 ended=1 ws=3`); desktop/panel `began=0`. Panel MOTION `state=0` via LayoutHooks; bg path reached ACTIVE then lost events + `get_sprite -32602` + X11 actor abort. Gate `captured-event-motion-state-*` written. Proposals lived in the DING bug file.
@@ -363,3 +355,6 @@ A drag on the desktop while DING is mapped hits DING's window, not `_backgroundG
 - 2026-11-28 16:50. VM back; `get_label_actor` added; `set_label_actor` uses GObject leases like `add_properties`. `/usr` rebuilt. Fresh session: `--overview-only` `0→3` ok; `--ydotool-overview` with `OverviewActive` true and busctl reopen → `before=3 after=3`. Journal still has some `3513` / `-32602` on drag. **Not stop A.**
 - 2026-11-29. `set_label_actor` wire arg fixed (`GLib.Object?` not `uint64`; was always `-32602`). `get_label_actor` server RPC removed again — empty `o` retval crashes client getter (`get_object()`). VM session restored. **`3513` = 0** on ydotool drag; `--ydotool-overview` still `before=3 after=3`. Manual paced ydotool with `OverviewActive` true also leaves `active=3`. **Not stop A** (seat path unchanged).
 - 2026-11-29 21:50. Reprove: fresh VM session, `busctl` opens overview (`b true`), ydotool `800→240` `y=400` → **`OverviewActive` drops to `false`**, ws unchanged (`0→0`). Seat drag likely dismisses overview (misses cube `DragGesture`), not slow timing. Harness `--ws-only` added. **Not stop A.**
+- 2026-12-03. Harness `--ydotool-overview`: open overview via **Super** (not `busctl`); skip startup-overview dismiss for seat path. Overview stays `b true` through open; **ydotool drag still sets `after-ydotool b false`**, ws `0→0`. `pointer_hdrag` overview still ok on fresh session. **Not stop A.**
+- 2026-12-06 09:24 HKT (VM clock). **Stop A** — GDM autologin session 161 (`gsr`, `wayland-0`, installed `/usr` client PID 92828); Desktop Cube v35 `ACTIVE`; console Super → visible overview → QEMU USB tablet left-button drag `(800,400)→(240,400)` in 40 px steps. The mid-drag scanout shows angled cube faces; the first thumbnail becomes the second on release (`0→1`), with overview still visible and `OverviewActive` true.
+- 2026-12-06. Confirmed old and corrected ydotool button sequences on `/dev/input/event4`. Updated the diagnostic harness commands and made `--ws-only` read-only. Local Meson build of the harness remains blocked by the local libocrpc interface (`OLLMrpc.Client` absent); the raw input check and Stop A console proof do not depend on rebuilding the harness. Restored the VM's 300-second idle timeout.
