@@ -130,6 +130,9 @@ namespace Gsr.Server.Rpc
 					return true;
 				});
 				conn.stopping.connect((c) => {
+					if (!conn.ready) {
+						return;
+					}
 					foreach (var lease in c.leases.values) {
 						// FIXME - this is shit
 						var hooked = lease as Gsr.Server.Clutter.Actor;
@@ -149,6 +152,9 @@ namespace Gsr.Server.Rpc
 					}
 				});
 				conn.stopped.connect(() => {
+					if (!conn.ready) {
+						return;
+					}
 					foreach (var group in adopted) {
 						var parent = group.get_parent();
 						if (parent == stage) {
