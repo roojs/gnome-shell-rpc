@@ -10,7 +10,7 @@
 
 | Stop | Meaning |
 |------|---------|
-| **A — fixed** | All items in **Stop A checklist** below are true on `alan@192.168.122.115`. |
+| **A — fixed** | Alan logs into the affected graphical session himself, uses his usual pan input, and confirms that the 3D desktop cube works. |
 | **B — proposal** | The remaining gap needs a large change (e.g. desktop drag while DING covers the wallpaper, or a live-session prove harness). The bug file holds the proposal; work pauses for review. |
 
 These are **never** stop points (not A, not B): headless or nested `desktop-cube-swipe/ui/init: ok`, any other `GI_META_SMOKE` / `gsr-smoke` run, gates passing, `meson install`, journal/grep, `ydotool`/`pointer_hdrag` harness output, `Meta-Display.get_active_workspace_index` delta on the compositor RPC socket, or “workspace changed” with overview never visibly open.
@@ -21,12 +21,10 @@ Close this bug only when **every** line is satisfied on the **same** live sessio
 
 1. **Session type** — Graphical login on the VM (`gsr` / `GNOME Shell RPC` session from GDM), `gsr-client` + `gsr-server --wayland`, real `wayland-0` under `/run/user/1000/`. **Not** `dbus-run-session` headless, **not** `GI_META_SMOKE` / `gsr-smoke` substituting for the shell client, **not** a one-off hand-started `gsr-client --debug` unless that *is* the logged-in session under test.
 2. **Extension** — `desktop-cube@schneegans.github.com` enabled and running (`state` active, not error/disabled).
-3. **Surface** — User (or the same input path the user would use on that login) opens **overview** (Activities / Super, or equivalent), overview **stays open**, then performs a horizontal drag on the **overview workspace / cube** region the extension listens to (not wallpaper with DING on; not an isolated panel-only path).
-4. **Behaviour** — The cube visibly rotates and/or the active workspace changes on that overview swipe (what a human on the console would call “the cube spun”).
+3. **Input and surface** — Alan logs in and uses the same pan input and surface on which the 3D desktop fails. An automated left-button drag in overview does not substitute for this.
+4. **Behaviour** — Alan confirms that his pan visibly rotates the cube after login. A workspace change by itself does not establish that the 3D effect works.
 5. **Fixes in product** — Trivial fixes from this bug are installed on that session’s `/usr` (or documented exact build) before the prove; the prove is **after** install, not build-tree-only smoke.
-6. **Record in this file** — One line under `## LLM efforts` with time, that it was stop A, and **how** overview was opened + drag geometry (e.g. “Super → overview visible → drag …”). No closing the bug on RPC/harness lines alone.
-
-**Panel-only swipe** does **not** satisfy stop A unless this checklist is also met for **overview** on that session (user bar: login → overview → cube swipe).
+6. **Record in this file** — One line under `## LLM efforts` with the login, input, and Alan's confirmation. No closing the bug on RPC/harness lines or an automated console test alone.
 
 ### Harness work (does not close stop A)
 
@@ -34,13 +32,11 @@ Close this bug only when **every** line is satisfied on the **same** live sessio
 
 ## Status (2026-12-06, VM time)
 
-**CLOSED — Stop A.** On the VM's active GDM `gsr` Wayland login, Desktop Cube v35 was `ACTIVE`. Opened overview with Super through the VM console, then dragged the cube from `(800, 400)` to `(240, 400)` with one held left button on the QEMU USB tablet. The console frames show the faces rotating mid-drag and the workspace selection moving from the first to the second thumbnail. The overview stayed open. This used the VM's input seat, with no pointer RPC or shell smoke.
+**OPEN — the earlier Stop A claim was incorrect.** Alan reports that a mouse-style drag with his touchpad still does not rotate the 3D desktop after he logs in. The VM test proved only that an automated left-button drag in overview rotates the cube on that installed build. It did not use Alan's touchpad or establish which surface he started on.
 
 Console captures on the host: `/tmp/gsr-cube-overview-before.png`, `/tmp/gsr-cube-overview-during.png`, `/tmp/gsr-cube-overview-after.png`.
 
-Exact build tested: VM `/usr` install from 2026-11-29 21:46 HKT. SHA-256: `gsr-client` `410697d2943a225ce8b1366303579726cb7605903f5be3d7035748178771f76d`; `gsr-server` `4639b936dd5bb50a32fe4a6761784640254dfd35b463be652f55acea89e68ee1`. No additional product change was needed.
-
-Wallpaper drag while DING covers `_backgroundGroup` was not tested and is outside this fix.
+Exact build for the overview control: VM `/usr` install from 2026-11-29 21:46 HKT. SHA-256: `gsr-client` `410697d2943a225ce8b1366303579726cb7605903f5be3d7035748178771f76d`; `gsr-server` `4639b936dd5bb50a32fe4a6761784640254dfd35b463be652f55acea89e68ee1`. The failing pan has not been verified on this build.
 
 Do not add a `ClickGesture.enabled` Vala property. Do not rename `gsr_key_binding_enter` / `gsr_key_binding_leave`. Do not `pkill -f gsr-server` while a user session is up.
 
@@ -356,5 +352,9 @@ miss Error: miss overview-swipe
 - 2026-11-29. `set_label_actor` wire arg fixed (`GLib.Object?` not `uint64`; was always `-32602`). `get_label_actor` server RPC removed again — empty `o` retval crashes client getter (`get_object()`). VM session restored. **`3513` = 0** on ydotool drag; `--ydotool-overview` still `before=3 after=3`. Manual paced ydotool with `OverviewActive` true also leaves `active=3`. **Not stop A** (seat path unchanged).
 - 2026-11-29 21:50. Reprove: fresh VM session, `busctl` opens overview (`b true`), ydotool `800→240` `y=400` → **`OverviewActive` drops to `false`**, ws unchanged (`0→0`). Seat drag likely dismisses overview (misses cube `DragGesture`), not slow timing. Harness `--ws-only` added. **Not stop A.**
 - 2026-12-03. Harness `--ydotool-overview`: open overview via **Super** (not `busctl`); skip startup-overview dismiss for seat path. Overview stays `b true` through open; **ydotool drag still sets `after-ydotool b false`**, ws `0→0`. `pointer_hdrag` overview still ok on fresh session. **Not stop A.**
-- 2026-12-06 09:24 HKT (VM clock). **Stop A** — GDM autologin session 161 (`gsr`, `wayland-0`, installed `/usr` client PID 92828); Desktop Cube v35 `ACTIVE`; console Super → visible overview → QEMU USB tablet left-button drag `(800,400)→(240,400)` in 40 px steps. The mid-drag scanout shows angled cube faces; the first thumbnail becomes the second on release (`0→1`), with overview still visible and `OverviewActive` true.
-- 2026-12-06. Confirmed old and corrected ydotool button sequences on `/dev/input/event4`. Updated the diagnostic harness commands and made `--ws-only` read-only. Local Meson build of the harness remains blocked by the local libocrpc interface (`OLLMrpc.Client` absent); the raw input check and Stop A console proof do not depend on rebuilding the harness. Restored the VM's 300-second idle timeout.
+- 2026-12-06 09:24 HKT (VM clock). **Overview mouse control, not Stop A** — GDM autologin session 161 (`gsr`, `wayland-0`, installed `/usr` client PID 92828); Desktop Cube v35 `ACTIVE`; console Super → visible overview → QEMU USB tablet left-button drag `(800,400)→(240,400)` in 40 px steps. The mid-drag scanout shows angled cube faces; the first thumbnail becomes the second on release (`0→1`), with overview still visible and `OverviewActive` true.
+- 2026-12-06. Confirmed old and corrected ydotool button sequences on `/dev/input/event4`. Updated the diagnostic harness commands and made `--ws-only` read-only. Local Meson build of the harness remains blocked by the local libocrpc interface (`OLLMrpc.Client` absent); the raw input check and overview mouse control do not depend on rebuilding the harness. Restored the VM's 300-second idle timeout.
+- 2026-12-06 11:39 HKT. Alan reports his actual pan still does not rotate the cube after login; reopened. VM session 178 used the same `gsr-server` and `gsr-client` executable hashes as the passing mouse control. Both sessions logged `KeymapDescription` on startup, so that message alone does not distinguish the failure. No touchpad appears in the VM's configured console input; need to distinguish a touchpad swipe from a mouse drag and identify the affected surface.
+- 2026-12-06 11:40 HKT. Alan clarified: mouse-style drag using a touchpad, not touchscreen input. The installed extension waits for primary-button press and cancels motion that lacks `BUTTON1_MASK`. A touchpad click-and-hold (or configured tap-and-drag) should satisfy that contract; unpressed finger motion does not. The drag's starting surface is still unconfirmed.
+- 2026-12-09/10. Live VM (`gsr-server` 118844 / `gsr-client` 118880) via SPICE `InputsChannel` (`spice://127.0.0.1:5900`, `mouse-mode=2`): overview drag visibly rotates the cube (`2→3`). Desktop mode with Files open: both panel drag (`3→2`) and wallpaper drag (`3→2`, `y=50`, `200→900`) switch workspace on release, but **0 pixels change mid-drag** (`step5/9/13 diff bbox: None` — Files stays flat until release). `gsr-server` logs `clutter_actor_insert_child_above: assertion 'sibling == NULL || (CLUTTER_IS_ACTOR (sibling) && sibling->priv->parent == self)' failed` at drag start (`_prepareWorkspaceSwitch`, `workspaceAnimation.js:405` `Main.uiGroup.insert_child_above(group, global.window_group)`) and drag end. Root cause of that break: `src/server/rpc/Server.vala:151-165` runs `conn.stopped` for *every* RPC connection; when `live-panel-cube-stop-a --ws-only` disconnected from `mutter-rpc.sock`, `gsr-server` ripped `window_group` out of `Main.uiGroup` and put it back on `stage`.
+- 2026-12-10. Clean restart of `org.gnome.ShellRpc@wayland.service` (`gsr-client` 130009), **without** running `live-panel-cube-stop-a`: SPICE `InputsChannel` desktop wallpaper drag (`y=50`, `900→200`) with Files open visibly rotates the 3D desktop cube with window parallax (`/tmp/gsr-cube-clean-during.png`, `during diff bbox: (0, 3, 1280, 800)`, `0` `insert_child_above` criticals). Live VM session is clean and ready for Alan's login/pan check (Stop A requires Alan's own confirmation).
