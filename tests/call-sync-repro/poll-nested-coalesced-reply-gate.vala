@@ -14,7 +14,7 @@
  *   client: gets the handler's Notification … and never the Response
  *   client: call timed out Gate.ping after 5 s
  *
- * Mechanism: {@link OLLMrpc.Client} parses through a buffered
+ * Mechanism: {@link OLLMrpc.Client.Session} parses through a buffered
  * {@link GLib.DataInputStream} but waits with {@link GLib.poll} on the raw
  * socket fd, plus {@code read_channel.get_buffer_condition()} — and that
  * IOChannel is {@code set_buffered(false)}, so its buffer condition can never
@@ -178,7 +178,7 @@ int main(string[] args)
 	}
 
 	boot_rpc();
-	var client = new OLLMrpc.Client("", "", sock) {
+	var client = new OLLMrpc.Client.SocketSession("", "", sock) {
 		live_handles = true,
 		call_timeout_seconds = 5,
 	};

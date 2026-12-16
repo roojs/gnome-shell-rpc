@@ -1,7 +1,12 @@
 namespace Gsr.Client.Rpc
 {
 	[CCode (cname = "gsr_client_clutter_batch_flush_prop")]
-	private extern void flush_prop(GLib.Object? instance) throws GLib.Error;
+	private extern void gsr_client_clutter_batch_flush_prop(
+		GLib.Object? instance
+	) throws GLib.Error;
+
+	[CCode (cname = "gsr_client_clutter_batch_flush_all_deferred")]
+	private extern void gsr_client_clutter_batch_flush_all_deferred() throws GLib.Error;
 
 	/**
 	 * Sync RPC call with positional {@link GLib.Value}s and optional instance.
@@ -27,7 +32,7 @@ namespace Gsr.Client.Rpc
 		Gee.ArrayList<GLib.Value?>? args = null,
 		OLLMrpc.Live.Buffer? buffer = null
 	) throws GLib.Error {
-		flush_prop(instance);
+		gsr_client_clutter_batch_flush_prop(instance);
 		uint64 lease_id = 0;
 		if (instance != null) {
 			lease_id = lease_id_of(instance, method);
@@ -55,7 +60,7 @@ namespace Gsr.Client.Rpc
 			/* Stock applies construct properties before the object can
 			 * be passed anywhere. Clutter expand propagation depends on
 			 * that order (child y_expand before add_child). */
-			flush_prop(obj);
+			gsr_client_clutter_batch_flush_prop(obj);
 			var lease = lease_id_of(obj, method);
 			var wire = GLib.Value(GLib.Type.UINT64);
 			wire.set_uint64(lease);
@@ -71,7 +76,7 @@ namespace Gsr.Client.Rpc
 		public InvokeHandler handler;
 	}
 
-	public OLLMrpc.Client client;
+	public OLLMrpc.Client.SocketSession client;
 	private bool connected = false;
 
 	[CCode (cname = "gsr_client_clutter_register")]
@@ -120,7 +125,7 @@ namespace Gsr.Client.Rpc
 		GLib.Object obj, string signal_name);
 
 	/**
-	 * Insert create-time proxy into {@link OLLMrpc.Client.proxies}.
+	 * Insert create-time proxy into {@link OLLMrpc.Client.Session.proxies}.
 	 *
 	 * OPC {@code parse_object} reuses that map; without this, the first
 	 * decode of a client-minted lid still remints and GJS {@code ===}
@@ -187,7 +192,7 @@ namespace Gsr.Client.Rpc
 		}
 		GLib.debug("mutter socket path %s", socket_path);
 
-		client = new OLLMrpc.Client("", "", socket_path) {
+		client = new OLLMrpc.Client.SocketSession("", "", socket_path) {
 			live_handles = true,
 			/* OLLMrpc default is true; keep it. Never hard-disable. */
 			debug = true,
@@ -235,6 +240,14 @@ namespace Gsr.Client.Rpc
 			if (notif.method == "RPC-Live-Callback.unregister") {
 				if (handlers != null) {
 					handlers.unset(notif.id);
+				}
+				return;
+			}
+			if (notif.method == "before-update" && notif.reply_id == 0) {
+				try {
+					gsr_client_clutter_batch_flush_all_deferred();
+				} catch (GLib.Error e) {
+					GLib.warning("transform batch flush before update: %s", e.message);
 				}
 			}
 		});

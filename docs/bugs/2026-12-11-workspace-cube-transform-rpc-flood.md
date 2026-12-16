@@ -1,10 +1,24 @@
 # Live GSR: workspace / Desktop Cube transform updates flood the RPC socket
 
-## Status (2026-12-11)
+**Do not stop chat or tell Alan this is improved/fixed until live pan is verified:** graphical `gsr` on `wayland-0`, Desktop Cube on, real click-and-drag on the panel (or the surface he uses) — the cube must **visibly move during the drag**, not only change workspace on release. Headless `desktop-cube-swipe: ok`, gates, `meson install`, and journal greps **do not** count.
 
-**OPEN.** On a normal graphical `gsr` login with `desktop-cube@schneegans.github.com`, drag-to-spin is **not usable**: the cube lags far behind the pointer, often feels like it only “works” once, and does not feel like in-process GNOME Shell. Alan (2026-12-11): “a tad better” after unrelated fixes, but **still totally unusable**.
+## Status (2026-12-13)
+
+**OPEN — live pan not verified.** Alan: reporting headless/journal progress without console pan proof wastes his time (banner above).
+
+**2026-12-13 VM live prove (`192.168.122.115`, installed `/usr`, `wayland-0`, cube extension enabled):** `live-panel-cube-stop-a --panel-only` → workspace unchanged; `ydotool` panel drag → `ws 0→0` (ydotool reports all motion at `y=110` regardless of requested Y — cannot drive overview/panel from SSH). Compositor `pointer_hdrag` overview path → `ok before=3 after=2` but **virsh console frames stay flat desktop** — no overview/cube visible mid-drag (matches “changes workspace but cube does not track”).
+
+**Proved on VM journal (`org.gnome.ShellRpc@wayland`):** ~9k `uncaught error … -32602` from `Clutter_generated.vala` during swipe while runtime defer flushed transforms via `Gsr-Clutter-Actor.add_properties`. Headless cube log with batch on had **1044** `-32602` at `set_scale` / batch flush.
+
+**Fix in tree:** `Batch.flush_prop` applies deferred transforms with per-key `Clutter-Actor.set_property` RPC (Gi wire types), not broken bulk `add_properties`. Gate `transform-property-batch-deferred` PASS; headless re-run **0** `-32602` (smoke did not reach `ok` before timeout on that run). **`sudo ninja -C build install`** on VM + ShellRpc restart — Alan retries pan.
 
 This bug is the **performance / RPC-volume** side. Gesture wiring, seat vs compositor input, and `window_group` reparent on harness disconnect are tracked in [`2026-11-14-desktop-cube-swipe-drag.md`](2026-11-14-desktop-cube-swipe-drag.md). That file’s Stop A (Alan confirms smooth cube on his pan) **depends on this bug being solved** for live `gsr`, not only on extension `DragGesture` behaviour.
+
+## Guiding constraints (Alan, 2026-12-12)
+
+Fixes stay at the **RPC boundary** — client stub / override / batch layer, server method handlers, and flush timing on the wire. **Do not** change gnome-shell JavaScript, Desktop Cube extension code, `GI_RPC_JS_OVERRIDE_DIR` overrides, or workspace-animation JS to “open a batch” or throttle updates. Stock shell + stock extensions must keep calling the same Clutter APIs; GSR coalesces or batches those calls transparently.
+
+**First approach:** extend the existing **property batch** path (`batch.whitelist`, `Gsr.Client.Clutter.Batch`, `Gsr-Clutter-Actor.add_properties`, generated-method deny + hand relays in `Actor.override.vala`). Prove with a gate counting RPCs before and after; then live cube drag feel.
 
 ## What the user sees
 
@@ -58,6 +72,16 @@ Transforms used by Desktop Cube (`set_rotation_angle`, `set_translation`, `set_p
 
 `src/server/rpc/Server.vala` can `schedule_update` on `before-update` notifications from the shell connection. That is frame-related but does **not** reduce the number of RPC **requests** issued from GJS during a single frame.
 
+### Phase 1 attempt: runtime defer + `before-update` flush (failed, reverted)
+
+Tried (2026-12-12): when `prop_batch_open` was false, still queue `rotation-angle-*`, `translation-*`, `pivot-point-*`, `scale-*`, and **`opacity`** in `prop_batch` and flush all deferred actors on client `before-update` (`gsr_client_clutter_batch_flush_all_deferred` from `namespace.vala`).
+
+**Why it broke the session:** deferred setters returned an empty `OLLMrpc.Response` without sending RPC. During `init.js`, thousands of writes never reached `gsr-server` until flush; server actors kept wrong opacity/geometry → blank UI. `gsr-client` stayed in the main loop (journal eventually `GNOME Shell started` only after revert).
+
+**Retry (same day):** enable runtime batch only after `Application` / `SmokeApplication` finish shell boot; exclude `opacity` from `defer_runtime_property`; restore `before-update` flush. Gate exercises post-`get_name` runtime sets with the flag on.
+
+**If login regresses again:** turn the flag off or narrow defer further — do not remove the startup gate.
+
 ## Reproduction
 
 1. VM (or machine) with installed `/usr/bin/gsr-server` + `gsr-client`, session `gsr` from GDM, `desktop-cube@schneegans.github.com` enabled.
@@ -69,18 +93,30 @@ Engineering-only (does **not** prove user-bar fix): `tests/gjs-embed/desktop-cub
 
 **Do not** use frequent `live-panel-cube-stop-a --ws-only` on the same session without the `Connection.ready` reparent fix installed (`src/server/rpc/Server.vala`); that used to break desktop animation independently.
 
-## Direction for fixes (debounce / filter / batch)
+## Plan (RPC layer only)
 
-Work should follow [`docs/debugging.md`](../debugging.md): prove RPC volume on a gate or instrumented smoke, prove a batching/debounce approach off `src/`, then propose or apply.
+Work follows [`docs/debugging.md`](../debugging.md): measure RPC volume, prove the fix off `src/` with a gate, then apply.
 
-Plausible approaches (not mutually exclusive):
+### Phase 1 — Extend property batching (primary)
 
-1. **Extend property batching** — Add `set_rotation_angle`, `set_translation`, `set_pivot_point` / z (and matching GObject property names) to the batch whitelist or hand-deny generated bodies so `updateMonitorGroup` queues changes and flushes **once per actor per frame** (e.g. on `allocate` / `flush_prop` / end of `before-update` pass). Must preserve last-write-wins per property and still paint on the server.
-2. **Per-frame transform coalescer** — Client-side: if multiple RPC transform methods target the same `rpc_lid` before the next `before-update`, merge into one `Gsr-Clutter-Actor.*` call (new **Gsr** API, documented in stub — not a fake `Meta` method).
-3. **Workspace-animation scoped batch** — Open `prop_batch_open` (or equivalent) for the duration of `MonitorGroup` gesture / progress updates only, then flush; avoids changing behaviour for unrelated UI.
-4. **Measure first** — Gate or smoke that counts `Clutter-Actor.set_rotation_angle` / `set_translation` RPCs during one `desktop-cube-swipe` drag and fails above a threshold; use the same harness to prove a batching change drops call count.
+Desktop Cube already triggers many `Clutter.Actor` setters; we change **how those setters cross the socket**, not the extension.
 
-**Out of scope for a quick fix:** expecting users to disable Desktop Cube on `gsr`; claiming headless `ok` closes this bug.
+1. **Whitelist / deny generated bodies** — Add transform-related methods and GObject property wire names to `src/client/libmutter-clutter-rpc-16/batch.whitelist` and `Clutter.deny` as needed: at minimum `Clutter.Actor.set_rotation_angle`, `Clutter.Actor.set_translation`, pivot setters used on the wire, and property keys that map to `rotation-angle-*`, `translation-*`, `pivot-point-*` (match what `add_properties` can apply on the server).
+2. **Hand relays in `Actor.override.vala`** — Where generated code must be replaced (same pattern as `translation_*` / `queue_relayout`), route through `Gsr.Client.Clutter.Batch.call_value` when `prop_batch_open`, else single RPC.
+3. **Flush points** — Keep or extend existing flush (`gsr_client_clutter_batch_flush_prop`, allocate path, `flush_prop` after layout). **Frame-bound flush (retry):** coalesce many setter calls per frame → **one `add_properties` per actor per frame** on the server, but only with a design that passed the regression above (no fake RPC success during `init.js`; do **not** re-ship naive `before-update` + runtime defer as attempted 2026-12-12).
+4. **Server** — Confirm `Gsr-Clutter-Actor.add_properties` applies transform fields correctly for cubed workspace actors; extend server handler only if whitelisted keys are missing (still stock clutter role, Gsr-owned method).
+
+### Phase 2 — Measure and prove
+
+- Gate under `tests/call-sync-repro/`: simulate N `set_rotation_angle` / `set_translation` calls on one leased actor; **current** expects high RPC count (or instrument mock); **fixed** expects one batched apply per flush.
+- Optional: headless `desktop-cube-swipe` run logs RPC count delta (engineering only).
+
+### Later (only if Phase 1 is insufficient)
+
+- **Dedicated Gsr batch RPC** — e.g. one `Gsr-Clutter-Actor.apply_transform_batch` for multiple properties per actor in one message (new Gsr API, not `Meta`). Still client/server only; no JS.
+- **Server-side debounce** — Coalesce duplicate method invocations on the same lease within a frame (harder; prefer client batch first).
+
+**Out of scope:** JavaScript or extension changes; disabling Desktop Cube; closing this bug on headless `ok` alone.
 
 ## Related
 
@@ -90,3 +126,14 @@ Plausible approaches (not mutually exclusive):
 ## LLM efforts
 
 - 2026-12-11. Bug file created from Alan’s live login feedback and code audit (`Clutter_generated.vala` per-transform RPC, existing `batch.whitelist` / `Batch.vala`). Split from cube-swipe bug proposal section. No `src/` change in this step.
+- 2026-12-12. Alan: plan must target RPC client/server batching and debounce — **not** shell JS or Desktop Cube hacks; **first** work is extending `batch.whitelist` / `Batch.vala` / flush for transforms. Guiding constraints + phased plan added above.
+- 2026-12-12. Phase 1 implemented in `src/`: extended `batch.whitelist` (rotation / pivot-z); `Batch.vala` defers `rotation-angle-*`, `translation-*`, `pivot-point-*`, `scale-*`, `opacity` after construct and flushes on `before-update` via `gsr_client_clutter_batch_flush_all_deferred`; hand relays for `set_rotation_angle` / `set_translation` and batched `set_scale` in `Actor.override.vala`. `tests/call-sync-repro/transform-property-batch-gate.vala` added (30 `rotation_angle_y` → 1 `add_properties`); meson gate links client clutter + needs `--pkg=gsr-rpc-shared`. VM `gsr-client` built earlier 2026-12-12; full-tree rsync later broke `gnome-shell` vendor (48 vs 50) — repair vendor before `meson install` + Alan feel test.
+- 2026-12-12. **Runtime transform defer reverted** — blank/frozen GDM session after install; diagnosis and revert recorded under **Phase 1 attempt** above. VM `gdb` on `gsr-client` during hang; after revert + `meson install`, journal `GNOME Shell started` / `Registering display with GDM` again.
+- 2026-12-12 (VM `192.168.122.115`). Vendor repaired (`rm -rf vendor/gnome-shell && ./scripts/gnome-shell-fetch.sh --ref=50.1 --refresh`). Gate: link stubs + `GI_TYPELIB_PATH` on test; `[CCode (cname = …)]` on batch flush externs in `namespace.vala`; `get_counts` wire sig `""`. **`meson test transform-property-batch-deferred` PASS** (construct path, pre-revert).
+- 2026-12-12. **Retry after revert:** extended gate (4 phases); VM gate **PASS**; VM headless `desktop-cube-swipe/ui/init: ok` (exit 124 = timeout after ok). `sudo meson install` on VM. Did **not** ask Alan for Stop A until gate extended — prior ask was premature.
+- 2026-12-12. Alan: **zero movement** on pan. VM journal: `-32602` flood at swipe; headless `cube-err.log` 1044× `-32602` with runtime batch + `add_properties` flush. **Fix:** `Batch.flush_prop` → `Clutter-Actor.set_property` per deferred key; gate PASS; headless `cube-err2.log` 0× `-32602`; `sudo ninja -C build install` + ShellRpc restart.
+- 2026-12-12. Alan: **session won’t boot** after that fix. VM journal: `unsupported bin value type 'GVariant'` on construct `set_property` id=162 (`Application.vala` / `init.js`). **Cause:** all `flush_prop` used set_property loop; construct batches need `add_properties`. **Fix:** set_property loop only when batch is runtime-transform-only and flag on; construct仍 `add_properties`. Headless `/tmp/gsr-boot.log`: `GNOME Shell started`, 0× GVariant; VM install + restart → `GNOME Shell started` in journal.
+- 2026-12-15. Agent continued (not a valid stop): restarted ShellRpc; **virsh** frame `/tmp/gsr-desk-cube/f05` shows **3D cube mid desktop wallpaper drag** (compositor `pointer_hdrag`, `ws 1→2`). Harness `--desktop-only` added; VM rebuild initially failed on **stale gsr using monolithic `OLLMrpc.Client`** vs split libocrpc (`SocketSession`) — migrated sources + `check-libocrpc-dev.sh`. **Seat path** (ydotool / touchpad) still not automatable on VM (`y=110`). **Not Stop A.**
+- 2026-12-13. Alan: stop chat progress without **live pan** proof. Added top banner; reran VM console prove (ydotool panel fail; hdrag overview `3→2` with flat scanout throughout — captures under host `/tmp/gsr-live-pan{,2,3,4}/`). **Not** claiming fix or asking Alan to retest until console shows mid-drag cube.
+- 2026-12-12 (later). **Root cause:** `Batch.enabled` never flipped — `init.js` blocks in `run_main_loop`, so code after `eval_module_file(init.js)` never ran; defer stayed off → wrong per-axis `set_scale`/`set_translation` RPC (`-32602`). **Fix:** `Batch.on_shell_notify_ready()` from `Context.notify_ready` override; `restart.js` via `notify_ready_boot_fn`; full `fff`/`dd` when flag off. VM `/usr` headless cube: **0× `-32602`** in panel-drag window (was ~620). Live restart: shell started, **1×** `-32602` at boot (Meta_generated), not swipe flood.
+- 2026-12-16. **OLLMrpc `SocketSession` migration** + rename `Batch.enabled`. Local `ninja -C build` OK. VM `192.168.122.115`: rsync had stripped `vendor/gnome-shell/.git` → `rm -rf vendor/gnome-shell && ./scripts/gnome-shell-fetch.sh --ref=50.1`; full build; `sudo ninja -C build install`; ShellRpc restart. `meson test transform-property-batch-deferred` PASS. `live-panel-cube-stop-a --desktop-only` **ok** (`desktop` + `desktop-reverse`, ws changes). Post-run journal (2 min): **1×** `-32602` in `Meta_window_generated.vala` (not panel-drag flood). **Not Stop A** — no graphical pan proof.

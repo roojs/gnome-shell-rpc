@@ -10,7 +10,7 @@
  *   server (mutter-rpc): Live.Hook.emit → Connection.vala:48 emit_wait_poll
  *       → __poll  (waiting the client's reply to that emit)
  *
- * Why the client never wakes: {@link OLLMrpc.Client} reads through a
+ * Why the client never wakes: {@link OLLMrpc.Client.Session} reads through a
  * {@link GLib.DataInputStream} (buffered) but *waits* on a bare
  * {@link GLib.poll} of the socket fd plus {@code read_channel
  * .get_buffer_condition()} — and that IOChannel is {@code set_buffered(false)},
@@ -185,7 +185,7 @@ int main(string[] args)
 	}
 
 	boot_rpc();
-	var client = new OLLMrpc.Client("", "", sock) {
+	var client = new OLLMrpc.Client.SocketSession("", "", sock) {
 		live_handles = true,
 		call_timeout_seconds = 5,
 	};

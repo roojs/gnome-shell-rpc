@@ -1,11 +1,4 @@
 option(
-  'ocrpc_libdir',
-  type: 'string',
-  value: '',
-  description: 'libocrpc.so + ocrpc.vapi directory (OLLMchat build tree). Empty = system install (/usr lib + /usr/share/vala/vapi)',
-)
-
-option(
   'vendor_gnome_shell',
   type: 'feature',
   value: 'auto',

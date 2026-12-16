@@ -9,3 +9,7 @@ Clutter.Actor.set_x_align
 Clutter.Actor.set_y_align
 Clutter.Actor.set_reactive
 Clutter.Actor.set_opacity
+Clutter.Actor.set_rotation_angle_x
+Clutter.Actor.set_rotation_angle_y
+Clutter.Actor.set_rotation_angle_z
+Clutter.Actor.set_pivot_point_z

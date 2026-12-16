@@ -74,6 +74,48 @@ class CappedInput : GLib.FilterInputStream
 	}
 }
 
+/**
+ * Test hook: {@link OLLMrpc.Client.Session.bin} is protected on stock
+ * {@link OLLMrpc.Client.SocketSession}; this gate needs buffered-byte probes
+ * and optional {@link CappedInput} install after connect.
+ */
+class StormSocketSession : OLLMrpc.Client.SocketSession
+{
+	public StormSocketSession(string data_dir, string pid, string socket_name)
+	{
+		base(data_dir, pid, socket_name);
+	}
+
+	public size_t buffered_input_bytes()
+	{
+		if (this.bin == null || this.bin.in_stream == null) {
+			return 0;
+		}
+		return this.bin.in_stream.get_available();
+	}
+
+	public bool try_install_capped_in_stream(int cap_bytes, out string? fail_reason)
+	{
+		fail_reason = null;
+		if (this.bin == null || this.bin.in_stream == null) {
+			return false;
+		}
+		if (this.bin.in_stream.get_available() > 0) {
+			fail_reason = @"$(
+				this.bin.in_stream.get_available()
+			) bytes buffered";
+			return false;
+		}
+		var capped = new CappedInput(this.bin.in_stream.base_stream) {
+			cap = cap_bytes,
+		};
+		var swapped = new GLib.DataInputStream(capped);
+		swapped.set_byte_order(GLib.DataStreamByteOrder.BIG_ENDIAN);
+		this.bin.in_stream = swapped;
+		return true;
+	}
+}
+
 /** Server exits after this long no matter what, so a client abort cannot orphan it. */
 const int SERVER_LIFETIME_SECONDS = 120;
 
@@ -247,7 +289,7 @@ int main(string[] args)
 	boot_rpc();
 	/* GSR_STORM_HOLD=1 keeps a wedge open long enough to attach gdb. */
 	var hold = GLib.Environment.get_variable("GSR_STORM_HOLD") != null;
-	var client = new OLLMrpc.Client("", "", sock) {
+	var client = new StormSocketSession("", "", sock) {
 		live_handles = true,
 		call_timeout_seconds = hold ? 600 : 5,
 	};
@@ -269,10 +311,7 @@ int main(string[] args)
 	 * missing write.
 	 */
 	size_t buffered_bytes() {
-		if (client.bin == null || client.bin.in_stream == null) {
-			return 0;
-		}
-		return client.bin.in_stream.get_available();
+		return client.buffered_input_bytes();
 	}
 
 	/*
@@ -395,18 +434,14 @@ int main(string[] args)
 	 * believing in it.
 	 */
 	var cap = GLib.Environment.get_variable("GSR_STORM_CAP");
-	if (cap != null && client.bin != null && client.bin.in_stream != null) {
-		if (client.bin.in_stream.get_available() > 0) {
-			stderr.printf("client: cannot swap in_stream, %" + size_t.FORMAT
-				+ " bytes buffered\n", client.bin.in_stream.get_available());
-			stderr.flush();
+	if (cap != null) {
+		string? cap_fail = null;
+		if (!client.try_install_capped_in_stream(int.parse(cap), out cap_fail)) {
+			if (cap_fail != null) {
+				stderr.printf("client: cannot swap in_stream, %s\n", cap_fail);
+				stderr.flush();
+			}
 		} else {
-			var capped = new CappedInput(client.bin.in_stream.base_stream) {
-				cap = int.parse(cap),
-			};
-			var swapped = new GLib.DataInputStream(capped);
-			swapped.set_byte_order(GLib.DataStreamByteOrder.BIG_ENDIAN);
-			client.bin.in_stream = swapped;
 			stderr.printf("client: capped reads at %s bytes\n", cap);
 			stderr.flush();
 		}

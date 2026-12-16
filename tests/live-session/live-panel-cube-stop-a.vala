@@ -10,7 +10,7 @@
 
 private const string TAG = "live-panel-cube-stop-a";
 
-private static OLLMrpc.Client? ws_client;
+private static OLLMrpc.Client.SocketSession? ws_client;
 
 private static int workspace_index()
 {
@@ -80,13 +80,14 @@ private static int run_ydotool_hdrag(int x0, int x1, int y)
 	var env = ydotool_env();
 	/* Button flags: 0x40 is down only, 0x80 is up only.
 	 * 0xC0 is a complete click even with the old ":1"/":0" suffix. */
-	var sh = "%s ydotool mousemove -a -- %d %d && sleep 0.1 && ".printf(env, x0, y);
+	var sh = "%s ydotool mousemove -a -x %d -y %d && sleep 0.1 && ".printf(
+		env, x0, y);
 	sh += "%s ydotool click 0x40 || exit $?; ".printf(env);
 	var release = env + " ydotool click 0x80";
 	sh += "trap %s EXIT; sleep 0.1 && ".printf(GLib.Shell.quote(release));
 	var step = x0 > x1 ? -40 : 40;
 	for (int x = x0 + step; step > 0 ? x <= x1 : x >= x1; x += step) {
-		sh += "%s ydotool mousemove -a -- %d %d && sleep 0.06 && ".printf(
+		sh += "%s ydotool mousemove -a -x %d -y %d && sleep 0.06 && ".printf(
 			env, x, y);
 	}
 	sh += "trap - EXIT && " + release;
@@ -163,7 +164,7 @@ public int main(string[] args)
 		}
 	}
 
-	var client = new OLLMrpc.Client("", "", socket_path) {
+	var client = new OLLMrpc.Client.SocketSession("", "", socket_path) {
 		live_handles = true,
 		debug = false,
 	};
@@ -234,19 +235,35 @@ public int main(string[] args)
 	string path = "";
 	bool panel_only = false;
 	bool overview_only = false;
+	bool desktop_only = false;
 	bool ydotool_overview = false;
 	for (int i = 1; i < args.length; i++) {
 		if (args[i] == "--panel-only") {
 			panel_only = true;
 		} else if (args[i] == "--overview-only") {
 			overview_only = true;
+		} else if (args[i] == "--desktop-only") {
+			desktop_only = true;
 		} else if (args[i] == "--ydotool-overview") {
 			ydotool_overview = true;
 			overview_only = true;
 		}
 	}
 
-	if (!panel_only) {
+	if (desktop_only) {
+		var ov = read_overview_active();
+		if (ov == "b true") {
+			run_super_overview_toggle();
+			GLib.Thread.usleep(1500 * 1000);
+		}
+		if (drag_changes_ws(before, 240, 400, 800, 400, out after)) {
+			path = "desktop";
+		} else if (drag_changes_ws(before, 800, 400, 240, 400, out after)) {
+			path = "desktop-reverse";
+		}
+	}
+
+	if (!panel_only && !desktop_only) {
 		var sh = "busctl --user get-property org.gnome.Shell /org/gnome/Shell "
 			+ "org.gnome.Shell OverviewActive 2>/dev/null";
 		int ov_status = 0;
@@ -300,7 +317,7 @@ public int main(string[] args)
 			return 1;
 		}
 	}
-	if (!panel_only) {
+	if (!panel_only && !desktop_only) {
 		if (ydotool_overview) {
 			if (ydotool_hdrag_changes_ws(before, 800, 400, 240, 400, out after)) {
 				path = "overview-ydotool";
@@ -320,7 +337,7 @@ public int main(string[] args)
 			path = "overview-reverse";
 		}
 	}
-	if (path.length == 0 && !overview_only) {
+	if (path.length == 0 && !overview_only && !desktop_only) {
 		if (drag_changes_ws(before, 1200, 10, 730, 10, out after)) {
 			path = "panel";
 		} else if (drag_changes_ws(before, 730, 10, 1200, 10, out after)) {

@@ -1,5 +1,3 @@
-ocrpc_for_test = ocrpc_libdir != '' ? ocrpc_libdir : ''
-
 test(
   'app-search-empty-gate',
   find_program('sh'),
@@ -10,7 +8,6 @@ test(
     shell_build_dir / 'Shell-@0@.injected.gir'.format(mutter_api_version),
     shell_build_dir / 'Shell-@0@.gir'.format(mutter_api_version),
     files('check.js'),
-    ocrpc_for_test,
     shell_app_info_type,
     client_lib_rpath,
   ],

@@ -74,7 +74,7 @@ private static string self_executable(string argv0)
 	}
 }
 
-private static int run_blocking(OLLMrpc.Client client)
+private static int run_blocking(OLLMrpc.Client.SocketSession client)
 {
 	var main_ran = false;
 	GLib.Timeout.add(200, () => {
@@ -101,7 +101,7 @@ private static int run_blocking(OLLMrpc.Client client)
 	return 0;
 }
 
-private static int run_yield(OLLMrpc.Client client)
+private static int run_yield(OLLMrpc.Client.SocketSession client)
 {
 	var loop = new GLib.MainLoop();
 	var main_ran = false;
@@ -175,7 +175,7 @@ int main(string[] args)
 	}
 
 	boot_rpc();
-	var client = new OLLMrpc.Client("", "", socket_path) {
+	var client = new OLLMrpc.Client.SocketSession("", "", socket_path) {
 		live_handles = true,
 		call_timeout_seconds = 1,
 	};

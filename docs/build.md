@@ -8,12 +8,14 @@ All commands assume a checkout of this repo. **Do not** use these against your l
 
 ## Prerequisites
 
-- **libocrpc 1.4.0+** from the [roojs package repository](https://roojs.github.io/repos/) (`libocrpc-dev` on Debian/Ubuntu, `libocrpc-devel` on Fedora)
+- **libocrpc-dev ≥ 1.4.25** / **libocrpc1** from the [roojs package repository](https://roojs.github.io/repos/) (`libocrpc-dev` on Debian/Ubuntu, `libocrpc-devel` on Fedora). Older dev packages miss `OLLMrpc.Client.SocketSession` and Vala will fail on `src/client/rpc/namespace.vala`.
 - **gnome-shell 48** / **libmutter-16** on the host (Ubuntu 25.04+ or Debian with mutter 48)
 
 ### libocrpc
 
-Same APT setup as [OLLMchat](https://github.com/roojs/OLLMchat#apt-debian--ubuntu). Suites: Debian 13 (`trixie`), Ubuntu 25.04 (`plucky`), 25.10 (`questing`), 26.04 (`resolute`).
+**Only from distro packages** — `libocrpc-dev` / `libocrpc1` (Debian) or `libocrpc-devel` / `libocrpc` (Fedora) via the [roojs package repository](https://roojs.github.io/repos/). Meson links the system library; there is **no** `-Docrpc_libdir` and **no** OLLMchat build tree on the link path. If login fails with `undefined symbol: oll_mrpc_client_new`, upgrade **`libocrpc1`** (`sudo apt install libocrpc1 libocrpc-dev`), wipe **`build/`** if it was configured with an old removed option, then `meson setup build` and rebuild.
+
+Same APT setup as [OLLMchat](https://github.com/roojs/OLLMchat#apt-debian--ubuntu) for the **packages** (not for compiling gsr against a git checkout of libocrpc). Suites: Debian 13 (`trixie`), Ubuntu 25.04 (`plucky`), 25.10 (`questing`), 26.04 (`resolute`).
 
 ```bash
 sudo install -d -m 0755 /etc/apt/keyrings
@@ -79,9 +81,11 @@ sudo apt install systemd-coredump
 ```
 
 ```bash
-meson setup build
 ninja -C build
+sudo ninja -C build install
 ```
+
+First checkout only (when there is no `build/` yet): `meson setup build`. If configure fails on libocrpc, upgrade **`libocrpc-dev`** / **`libocrpc1`** to **≥ 1.4.25** (roojs), `rm -rf build`, then `meson setup build` again.
 
 `vendor/gnome-shell/` is required at build time. `meson setup` fetches it and pins it to **48.0** when the directory is missing or is not 48.x. That `js/` tree is compiled into the client gresource (`resource:///org/gnome/shell`). It is gitignored; open that path when reading shell JavaScript. **`-Dgnome_shell_js_dir=`** or **`GNOME_SHELL_JS_DIR`** is an optional disk override. Stock **`libst-16` / St GIR** still come from distro **`gnome-shell`**.
 

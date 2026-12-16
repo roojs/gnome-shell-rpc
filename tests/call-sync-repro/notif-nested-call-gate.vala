@@ -7,7 +7,7 @@
  * {@code Clutter-Actor.get_children} id=227; mutter never {@code recv} 227
  * ({@code pending=1} until SIGKILL). Outer 226 did reply.
  *
- * Nested requests are {@link OLLMrpc.Client} {@code pending} + the
+ * Nested requests are {@link OLLMrpc.Client.Session} {@code pending} + the
  * connection read watch — not {@code emit_wait_poll} inside the handler
  * ({@code emit_wait_poll} is for {@code Live.Hook.emit} waiting a reply).
  *
@@ -144,7 +144,7 @@ int main(string[] args)
 	}
 
 	boot_rpc();
-	var client = new OLLMrpc.Client("", "", sock) {
+	var client = new OLLMrpc.Client.SocketSession("", "", sock) {
 		live_handles = true,
 		call_timeout_seconds = 3,
 	};

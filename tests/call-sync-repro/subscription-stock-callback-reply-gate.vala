@@ -117,7 +117,7 @@ int main(string[] args)
 	}
 
 	boot_rpc();
-	var client = new OLLMrpc.Client("", "", socket_path) {
+	var client = new OLLMrpc.Client.SocketSession("", "", socket_path) {
 		live_handles = true,
 		call_timeout_seconds = 2,
 	};

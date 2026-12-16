@@ -13,7 +13,7 @@ namespace Gsr.RpcClient
 	{
 		private static bool opt_debug = false;
 		private static bool opt_debug_critical = false;
-		private static OLLMrpc.Client rpc_client;
+		private static OLLMrpc.Client.SocketSession rpc_client;
 
 		private const GLib.OptionEntry[] options = {
 			{ "debug", 'd', 0, GLib.OptionArg.NONE, ref opt_debug,
@@ -98,7 +98,7 @@ namespace Gsr.RpcClient
 			}
 			GLib.debug("socket path %s", socket_path);
 
-			Application.rpc_client = new OLLMrpc.Client("", "", socket_path) {
+			Application.rpc_client = new OLLMrpc.Client.SocketSession("", "", socket_path) {
 				live_handles = true,
 				debug = false,
 			};

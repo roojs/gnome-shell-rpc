@@ -40,7 +40,7 @@ class ClientProxy : GLib.Object, OLLMrpc.Live.Interface
 {
 	public static int outbound_sets = 0;
 	public static int depth = 0;
-	public static OLLMrpc.Client? rpc;
+	public static OLLMrpc.Client.SocketSession? rpc;
 	private double stored_value = 0;
 	private bool setting_value;
 
@@ -194,7 +194,7 @@ int main(string[] args)
 	}
 
 	boot_rpc();
-	var client = new OLLMrpc.Client("", "", sock) {
+	var client = new OLLMrpc.Client.SocketSession("", "", sock) {
 		live_handles = true,
 		call_timeout_seconds = 3,
 	};

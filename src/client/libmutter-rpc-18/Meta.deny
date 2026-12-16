@@ -69,6 +69,7 @@ BackgroundImageCache.load
 Context.terminate_with_error
 Context.terminate
 Context.run_main_loop
+Context.notify_ready
 IdleMonitor.add_idle_watch
 # Same relay as add_idle_watch, plus IdleMonitorWatchFlags.
 # Body: libmutter-rpc-18/overrides/IdleMonitor.override.vala

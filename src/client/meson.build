@@ -99,6 +99,8 @@ gnome_shell_rpc = executable('gsr-client',
   link_depends: [st_rpc_lib],
   # libgvc.so lives in the gnome-shell pkglibdir. Gvc.MixerControl
   # is that library; without it on the runpath the type comes out void.
+  # Batch.notify_ready calls Application.replace_alt_f2 in this binary.
+  export_dynamic: true,
   build_rpath: ocrpc_rpath + ':' + client_lib_rpath + ':' + gnome_shell_pkglibdir,
   install: true,
   install_rpath: get_option('prefix') / get_option('libdir') + ':' + mutter_typelib_dir + ':' + gnome_shell_pkglibdir,
@@ -168,6 +170,7 @@ gsr_smoke = executable('gsr-smoke',
   ] + client_header_inc + mutter_clutter_cflags,
   link_args: ['-L' + st_rpc_build_dir, '-lst-rpc-' + mutter_api_version],
   link_depends: [st_rpc_lib],
+  export_dynamic: true,
   build_rpath: ocrpc_rpath + ':' + client_lib_rpath + ':' + gnome_shell_pkglibdir,
   install: true,
   install_rpath: get_option('prefix') / get_option('libdir') + ':' + mutter_typelib_dir + ':' + gnome_shell_pkglibdir,

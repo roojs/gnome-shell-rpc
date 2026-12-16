@@ -46,6 +46,7 @@ namespace Gsr.Client
 			search_path += ".";
 
 			var ctx = this.open_context(search_path);
+			Application.js_context = ctx;
 			var booting_shell = script == "resource:///org/gnome/shell/ui/init.js"
 				|| script.has_suffix("/ui/init.js");
 			if (booting_shell) {
@@ -68,11 +69,6 @@ namespace Gsr.Client
 				status = module_status;
 			} else {
 				ctx.eval_file(script, out status);
-			}
-			if (booting_shell) {
-				ctx.eval_module_file(
-					"resource:///org/gnome/shell-rpc/restart.js",
-					out module_status);
 			}
 			return status;
 		}

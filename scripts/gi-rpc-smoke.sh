@@ -7,7 +7,6 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="${GI_RPC_SMOKE_BUILD:-$ROOT/build}"
 BINDIR="$BUILD/src"
 MOCK="$BUILD/tests/gi-rpc-mock/gi-rpc-mock"
-OCRPC_LIBDIR="${GI_RPC_SMOKE_OCRPC_LIBDIR:-$HOME/gitlive/OLLMchat/build/libocrpc}"
 GNOME_SHELL_PKGLIBDIR="${GNOME_SHELL_PKGLIBDIR:-/usr/lib/gnome-shell}"
 MUTTER_TL="$(pkg-config --variable=typelibdir libmutter-18 2>/dev/null || pkg-config --variable=typelibdir libmutter-16 2>/dev/null || true)"
 RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}"
@@ -41,7 +40,6 @@ Common env:
   GI_RPC_REGISTER_CLASS_TRACE=1   log registerClass during init.js boot
   GI_MAIN_SMOKE_MODULE=panel.js     module-only trace (register-class-trace-smoke.js)
   GI_RPC_SMOKE_BUILD=$BUILD
-  GI_RPC_SMOKE_OCRPC_LIBDIR=$OCRPC_LIBDIR
   MUTTER_RPC_SOCKET=$SOCKET
 
 When the client exits (normal, error, or crash), gi-rpc-smoke.sh kills gi-rpc-mock
@@ -50,7 +48,7 @@ EOF
 }
 
 server_env() {
-	export LD_LIBRARY_PATH="$GNOME_SHELL_PKGLIBDIR:${OCRPC_LIBDIR}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+	export LD_LIBRARY_PATH="$GNOME_SHELL_PKGLIBDIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 	export MUTTER_RPC_SOCKET="$SOCKET"
 }
 
@@ -62,7 +60,7 @@ client_env() {
 	# Stubs first — a pre-set GI_TYPELIB_PATH with mutter ahead of
 	# $BINDIR loads real Meta-16 and double-registers MetaDisplay.
 	export GI_TYPELIB_PATH="$tip${GI_TYPELIB_PATH:+:$GI_TYPELIB_PATH}"
-	export LD_LIBRARY_PATH="$BINDIR:$GNOME_SHELL_PKGLIBDIR:${OCRPC_LIBDIR}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+	export LD_LIBRARY_PATH="$BINDIR:$GNOME_SHELL_PKGLIBDIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 	export MUTTER_RPC_SOCKET="$SOCKET"
 	export GI_RPC_GJS_EMBED_DIR="$ROOT/src/gjs-embed"
 }
@@ -75,8 +73,8 @@ require_bins() {
 			miss=1
 		fi
 	done
-	if [[ ! -f "$OCRPC_LIBDIR/libocrpc.so" ]]; then
-		echo "$(basename "$0"): missing $OCRPC_LIBDIR/libocrpc.so" >&2
+	if ! ldconfig -p 2>/dev/null | grep -q 'libocrpc\.so'; then
+		echo "$(basename "$0"): missing system libocrpc (install libocrpc-dev)" >&2
 		miss=1
 	fi
 	(( miss == 0 )) || exit 1

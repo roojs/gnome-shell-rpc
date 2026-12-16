@@ -1,0 +1,23 @@
+---
+description: STOP — libocrpc from distro packages only; never build or link OLLMchat
+alwaysApply: true
+---
+
+# libocrpc: packaged only (hard stop)
+
+**Never never** build your own **OLLMchat** / **libocrpc** library for this repo. **libocrpc** comes **only** from distro packages (`libocrpc-dev` / `libocrpc1`, roojs APT/RPM). See [`docs/build.md`](../docs/build.md). Meson runs [`scripts/reject-private-ocrpc.sh`](../scripts/reject-private-ocrpc.sh) at configure time.
+
+## STOP — do not do any of this (no workarounds)
+
+- **Do not** build, compile, clone-for-build, or `meson compile` **OLLMchat** to fix gnome-shell-rpc link or symbol errors.
+- **Do not** add `-Docrpc_libdir`, `OCRPC_LIBDIR`, `GI_RPC_SMOKE_OCRPC_LIBDIR`, or any `OLLMchat/build/libocrpc` path.
+- **Do not** copy `libocrpc.so` into `/usr`, extend rpath, or set `LD_LIBRARY_PATH` to a private libocrpc.
+- **Do not** “get around” or “avoid” this rule with another path, wrapper, or install hook.
+
+**No inferred exceptions.** If you are about to touch OLLMchat or non-system libocrpc: **STOP. Ask the user.** Wait for explicit written instruction before anything else.
+
+## When libocrpc fails
+
+1. **Stop** — no OLLMchat build, no private `.so`, no new bug file blaming the product.
+2. Say: upgrade/install **`libocrpc-dev`** / **`libocrpc1`** (roojs); `rm -rf build` if old options linger; `meson setup build`; rebuild gsr.
+3. **Ask the user** if the roojs repo or packages are unavailable — do not improvise a library build.

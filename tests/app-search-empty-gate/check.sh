@@ -6,8 +6,7 @@ mutter_tl=$2
 injected=$3
 vala_gir=$4
 js=$5
-ocrpc_libdir=${6:-}
-appinfo_type=${7:-Gio.DesktopAppInfo}
+appinfo_type=${6:-Gio.DesktopAppInfo}
 
 if [ ! -f "$injected" ]; then
 	echo "FAIL H-appinfo-gir: injected GIR missing ($injected)" >&2
@@ -39,10 +38,7 @@ export GSR_APPINFO_TYPE="$appinfo_type"
 
 export GI_TYPELIB_PATH="$bindir:$mutter_tl${GI_TYPELIB_PATH:+:$GI_TYPELIB_PATH}"
 ld="$bindir"
-if [ -n "$ocrpc_libdir" ]; then
-	ld="$bindir:$ocrpc_libdir"
-fi
-libdirs=${8:-}
+libdirs=${7:-}
 if [ -n "$libdirs" ]; then
 	ld="$ld:$libdirs"
 fi

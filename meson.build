@@ -60,53 +60,48 @@ mutter_dep = [
 mutter_typelib_dir = libmutter_dep.get_variable('typelibdir')
 add_project_link_arguments(['-Wl,-rpath,@0@'.format(mutter_typelib_dir)], language: 'c')
 
-ocrpc_libdir = get_option('ocrpc_libdir')
-if ocrpc_libdir == ''
-  # System install: libocrpc.so on the linker path, ocrpc.vapi on the
-  # default vapidir (/usr/share/vala/vapi), ocrpc.h on the default
-  # include path.
-  ocrpc_lib = cc.find_library('ocrpc', required: true)
-  ocrpc_vala_args = [
-    '--pkg=ocrpc',
-    '--pkg=json-glib-1.0',
-  ]
-  ocrpc_dep = declare_dependency(
-    dependencies: [
-      dependency('gee-0.8'),
-      dependency('gio-unix-2.0'),
-      dependency('json-glib-1.0'),
-      dependency('libsoup-3.0'),
-      ocrpc_lib,
-    ],
-  )
-  ocrpc_rpath = ''
-else
-  ocrpc_lib = ocrpc_libdir / 'libocrpc.so'
-  ocrpc_vapi = ocrpc_libdir / 'ocrpc.vapi'
-  if not fs.exists(ocrpc_lib) or not fs.exists(ocrpc_vapi)
-    error(
-      'libocrpc not found under @0@ (need libocrpc.so + ocrpc.vapi).\n'.format(ocrpc_libdir) +
-      '  Install OLLMchat libocrpc, or point -Docrpc_libdir at its build dir.\n' +
-      '  Empty -Docrpc_libdir= uses the system library.',
-    )
-  endif
-  ocrpc_vala_args = [
-    '--pkg=ocrpc',
-    '--pkg=json-glib-1.0',
-    '--vapidir=' + ocrpc_libdir,
-  ]
-  ocrpc_dep = declare_dependency(
-    dependencies: [
-      dependency('gee-0.8'),
-      dependency('gio-unix-2.0'),
-      dependency('json-glib-1.0'),
-      dependency('libsoup-3.0'),
-    ],
-    link_args: ['-L' + ocrpc_libdir, '-locrpc'],
-    compile_args: ['-I' + ocrpc_libdir],
-  )
-  ocrpc_rpath = ocrpc_libdir
+reject_private_ocrpc = find_program(
+  'reject-private-ocrpc.sh',
+  dirs: meson.project_source_root() / 'scripts',
+)
+run_command(reject_private_ocrpc, check: true)
+
+check_libocrpc_dev = find_program(
+  'check-libocrpc-dev.sh',
+  dirs: meson.project_source_root() / 'scripts',
+)
+run_command(check_libocrpc_dev, check: true)
+
+# libocrpc only from distro packages (roojs APT / RPM). Never link a private
+# OLLMchat build tree — runtime always loads the system libocrpc.so.
+ocrpc_vapi = get_option('prefix') / get_option('datadir') / 'vala' / 'vapi' / 'ocrpc.vapi'
+ocrpc_hdr = get_option('prefix') / get_option('includedir') / 'ocrpc.h'
+if get_option('prefix') != '/usr' and not fs.exists(ocrpc_vapi)
+  # Build on a prefix install: still need dev files on the build host.
+  ocrpc_vapi = '/usr/share/vala/vapi/ocrpc.vapi'
+  ocrpc_hdr = '/usr/include/ocrpc.h'
 endif
+if not fs.exists(ocrpc_vapi) or not fs.exists(ocrpc_hdr)
+  error(
+    'libocrpc-dev not found (need @0@ and @1@).\n'.format(ocrpc_vapi, ocrpc_hdr) +
+    '  Install from the roojs package repo — see docs/build.md.',
+  )
+endif
+ocrpc_lib = cc.find_library('ocrpc', required: true)
+ocrpc_vala_args = [
+  '--pkg=ocrpc',
+  '--pkg=json-glib-1.0',
+]
+ocrpc_dep = declare_dependency(
+  dependencies: [
+    dependency('gee-0.8'),
+    dependency('gio-unix-2.0'),
+    dependency('json-glib-1.0'),
+    dependency('libsoup-3.0'),
+    ocrpc_lib,
+  ],
+)
+ocrpc_rpath = ''
 
 vapigen = find_program('vapigen', required: true)
 

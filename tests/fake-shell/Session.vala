@@ -1,7 +1,7 @@
 namespace Gsr.FakeShell
 {
 	/**
-	 * Owns the RPC {@link OLLMrpc.Client} for a compositor connection.
+	 * Owns the RPC {@link OLLMrpc.Client.SocketSession} for a compositor connection.
 	 *
 	 * Connect-only (no {@link OLLMrpc.ClientBoot}). Retain for process
 	 * lifetime. Demuxes notifications into {@link Display} / {@link Window}.
@@ -15,7 +15,7 @@ namespace Gsr.FakeShell
 	 */
 	public class Session : GLib.Object
 	{
-		public OLLMrpc.Client client { get; private set; }
+		public OLLMrpc.Client.SocketSession client { get; private set; }
 		public Display display { get; private set; }
 
 		public Session()
@@ -44,7 +44,7 @@ namespace Gsr.FakeShell
 			}
 			GLib.debug("socket path %s", socket_path);
 
-			this.client = new OLLMrpc.Client("", "", socket_path) {
+			this.client = new OLLMrpc.Client.SocketSession("", "", socket_path) {
 				live_handles = true,
 				debug = false,
 			};
