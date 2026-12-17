@@ -536,6 +536,11 @@ namespace Gsr.Server.Clutter
 					(int) OLLMrpc.RpcErrorCode.INTERNAL_ERROR);
 				return;
 			}
+			var pace_us = 0;
+			var pace_env = GLib.Environment.get_variable("GSR_POINTER_HDRAG_PACE_US");
+			if (pace_env != null && pace_env != "") {
+				pace_us = int.parse(pace_env);
+			}
 			virt.notify_absolute_motion(0, x0, y0);
 			virt.notify_button(0, global::Clutter.Button.PRIMARY,
 				global::Clutter.ButtonState.PRESSED);
@@ -544,6 +549,9 @@ namespace Gsr.Server.Clutter
 				virt.notify_absolute_motion(0,
 					x0 + (x1 - x0) * t,
 					y0 + (y1 - y0) * t);
+				if (pace_us > 0) {
+					Posix.usleep((uint) pace_us);
+				}
 			}
 			virt.notify_button(0, global::Clutter.Button.PRIMARY,
 				global::Clutter.ButtonState.RELEASED);

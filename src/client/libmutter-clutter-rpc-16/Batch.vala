@@ -167,9 +167,23 @@ namespace Gsr.Client.Clutter
 					"Clutter-Actor.set_scale", actor,
 					OLLMrpc.args("dd", sx, sy));
 			}
-			foreach (var entry in pending.entries) {
-				if (entry.key.has_prefix("pivot-point-")) {
-					flush_prop_entry(actor, entry.key, entry.value);
+			if (pending.has_key("pivot-point-x")
+					&& pending.has_key("pivot-point-y")) {
+				double px = pending.get("pivot-point-x").get_float();
+				double py = pending.get("pivot-point-y").get_float();
+				Gsr.Client.Rpc.call_value(
+					"Clutter-Actor.set_pivot_point", actor,
+					OLLMrpc.args("ff", (float) px, (float) py));
+				if (pending.has_key("pivot-point-z")) {
+					flush_prop_entry(
+						actor, "pivot-point-z",
+						pending.get("pivot-point-z"));
+				}
+			} else {
+				foreach (var entry in pending.entries) {
+					if (entry.key.has_prefix("pivot-point-")) {
+						flush_prop_entry(actor, entry.key, entry.value);
+					}
 				}
 			}
 		}
