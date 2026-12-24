@@ -2,6 +2,7 @@
 # the same as server/namespace.vala. gsr-shared is linked instead.
 compositor_sources = files(
   meson.project_source_root() / 'src' / 'ApplicationInterface.vala',
+  meson.project_source_root() / 'src' / 'Debug.vala',
   'Main.vala',
   'Plugin.vala',
   'rpc/Daemon.vala',
@@ -141,13 +142,14 @@ mutter_rpc = executable('gsr-server',
     mutter_vapi_dep,
     mutter_dep,
     ocrpc_dep,
+    libdex_dep,
     girepository_dep,
     dependency('gee-0.8'),
     dependency('cairo'),
     dependency('graphene-gobject-1.0'),
   ],
   link_with: [gsr_clutter_boxed_lib, gsr_shared_lib],
-  vala_args: mutter_rpc_vala_args + [
+  vala_args: mutter_rpc_vala_args + libdex_vala_args + [
     '--pkg=gee-0.8',
     '--pkg=cairo',
     '--pkg=graphene-gobject-1.0',

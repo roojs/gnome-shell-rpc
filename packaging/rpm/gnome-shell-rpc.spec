@@ -32,6 +32,7 @@ BuildRequires: pkgconfig(gjs-1.0)
 BuildRequires: libocrpc-devel >= 1.4.0
 BuildRequires: pkgconfig(gee-0.8)
 BuildRequires: pkgconfig(glib-2.0)
+BuildRequires: pkgconfig(libdex-1)
 BuildRequires: pkgconfig(gio-unix-2.0)
 BuildRequires: pkgconfig(json-glib-1.0)
 BuildRequires: pkgconfig(libsoup-3.0)

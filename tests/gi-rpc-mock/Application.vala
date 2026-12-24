@@ -31,9 +31,7 @@ namespace Gsr.GiRpcMock
 		public Application()
 		{
 			GLib.Log.set_default_handler((dom, lvl, msg) => {
-				Gsr.ApplicationInterface.debug_log(
-					Application.APP_ID, dom, lvl, msg
-				);
+				Gsr.Debug.log(Application.APP_ID, dom, lvl, msg);
 			});
 		}
 

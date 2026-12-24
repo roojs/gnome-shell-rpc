@@ -38,6 +38,7 @@ subdir('gresource')
 gnome_shell_rpc = executable('gsr-client',
   files(
     meson.project_source_root() / 'src' / 'ApplicationInterface.vala',
+    meson.project_source_root() / 'src' / 'Debug.vala',
     'namespace.vala',
     'Application.vala',
     'shell-main.vala',
@@ -46,6 +47,7 @@ gnome_shell_rpc = executable('gsr-client',
   dependencies: gjs_shell_deps + [
     mutter_vapi_dep,
     ocrpc_dep,
+    libdex_dep,
     dependency('gdk-pixbuf-2.0'),
     # NetworkAgent / Polkit / KeyringPrompt types leak into shell-16.vapi.
     dependency('libnm'),
@@ -63,7 +65,7 @@ gnome_shell_rpc = executable('gsr-client',
       compile_args: ['-I' + mutter_includedir],
     ),
   ],
-  vala_args: gjs_shell_vala_args + ocrpc_vala_args + [
+  vala_args: gjs_shell_vala_args + ocrpc_vala_args + libdex_vala_args + [
     '--pkg=gdesktopenums-3.0',
     '--pkg=gsr-clutter-effect-abi',
     '--pkg=gdk-pixbuf-2.0',
@@ -108,6 +110,7 @@ gnome_shell_rpc = executable('gsr-client',
 gsr_smoke = executable('gsr-smoke',
   files(
     meson.project_source_root() / 'src' / 'ApplicationInterface.vala',
+    meson.project_source_root() / 'src' / 'Debug.vala',
     'namespace.vala',
     'Application.vala',
     'SmokeApplication.vala',
@@ -117,6 +120,7 @@ gsr_smoke = executable('gsr-smoke',
   dependencies: gjs_shell_deps + [
     mutter_vapi_dep,
     ocrpc_dep,
+    libdex_dep,
     dependency('gdk-pixbuf-2.0'),
     # NetworkAgent / Polkit / KeyringPrompt types leak into shell-16.vapi.
     dependency('libnm'),
@@ -134,7 +138,7 @@ gsr_smoke = executable('gsr-smoke',
       compile_args: ['-I' + mutter_includedir],
     ),
   ],
-  vala_args: gjs_shell_vala_args + ocrpc_vala_args + [
+  vala_args: gjs_shell_vala_args + ocrpc_vala_args + libdex_vala_args + [
     '--pkg=gdesktopenums-3.0',
     '--pkg=gsr-clutter-effect-abi',
     '--pkg=gdk-pixbuf-2.0',

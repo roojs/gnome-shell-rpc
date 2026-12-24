@@ -81,9 +81,7 @@ Examples:
 			);
 
 			GLib.Log.set_default_handler((dom, lvl, msg) => {
-				Gsr.ApplicationInterface.debug_log(
-					this.get_application_id(), dom, lvl, msg
-				);
+				Gsr.Debug.log(this.get_application_id(), dom, lvl, msg);
 			});
 		}
 

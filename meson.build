@@ -103,6 +103,9 @@ ocrpc_dep = declare_dependency(
 )
 ocrpc_rpath = ''
 
+libdex_dep = dependency('libdex-1')
+libdex_vala_args = ['--pkg=libdex-1', '--pkg=posix']
+
 vapigen = find_program('vapigen', required: true)
 
 if get_option('gnome_shell_client_libs').enabled()

@@ -36,13 +36,13 @@ namespace Gsr.Server
 			GLib.stderr.printf("started\n");
 			GLib.stderr.flush();
 
+			Dex.init();
+
 			CompositorApp.opt_debug = false;
 			CompositorApp.opt_debug_critical = false;
 
 			GLib.Log.set_default_handler((dom, lvl, msg) => {
-				ApplicationInterface.debug_log(
-					"mutter-rpc", dom, lvl, msg
-				);
+				Gsr.Debug.log("mutter-rpc", dom, lvl, msg);
 			});
 
 			var opt_context = new GLib.OptionContext("- mutter compositor");
