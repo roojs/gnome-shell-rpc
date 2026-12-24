@@ -58,7 +58,6 @@ BackgroundImageCache.load
 Context.terminate_with_error
 Context.terminate
 Context.run_main_loop
-Context.notify_ready
 IdleMonitor.add_idle_watch
 IdleMonitor.add_user_active_watch
 # GSourceFunc not RPC-marshallable (Laters.override.vala).

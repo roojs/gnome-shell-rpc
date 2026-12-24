@@ -43,16 +43,3 @@
 			return true;
 		}
 
-		/**
-		 * Stock calls this after startup; enables runtime transform batching
-		 * ({@code init.js} never returns to Vala).
-		 */
-		public void notify_ready()
-		{
-			Gsr.Client.Clutter.Batch.notify_ready();
-			try {
-				Gsr.Client.Rpc.call_value("Meta-Context.notify_ready", this);
-			} catch (GLib.Error e) {
-				GLib.warning("Meta.Context.notify_ready: %s", e.message);
-			}
-		}

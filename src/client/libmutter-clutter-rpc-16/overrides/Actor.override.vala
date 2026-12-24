@@ -942,59 +942,6 @@
 	}
 
 	/**
-	 * Construct {@code prop_batch_open} and post-startup
-	 * {@link Gsr.Client.Clutter.Batch.enabled}
-	 * route transform writes through {@link Gsr.Client.Clutter.Batch}.
-	 */
-	public void set_rotation_angle(RotateAxis axis, double angle)
-	{
-		string pname;
-		switch ((int) axis) {
-			case 0:
-				pname = "rotation-angle-x";
-				break;
-			case 1:
-				pname = "rotation-angle-y";
-				break;
-			case 2:
-				pname = "rotation-angle-z";
-				break;
-			default:
-				Gsr.Client.Rpc.call_value(
-					"Clutter-Actor.set_rotation_angle", this,
-					OLLMrpc.args("id", (int) axis, angle));
-				return;
-		}
-		Gsr.Client.Clutter.Batch.call_value(
-			"Clutter-Actor.set_rotation_angle", this, pname,
-			OLLMrpc.args("d", angle));
-	}
-
-	public void set_translation(
-		float translate_x,
-		float translate_y,
-		float translate_z
-	) {
-		if (Gsr.Client.Clutter.Batch.enabled) {
-			Gsr.Client.Clutter.Batch.call_value(
-				"Clutter-Actor.set_translation", this, "translation-x",
-				OLLMrpc.args("f", (double) translate_x));
-			Gsr.Client.Clutter.Batch.call_value(
-				"Clutter-Actor.set_translation", this, "translation-y",
-				OLLMrpc.args("f", (double) translate_y));
-			Gsr.Client.Clutter.Batch.call_value(
-				"Clutter-Actor.set_translation", this, "translation-z",
-				OLLMrpc.args("f", (double) translate_z));
-			return;
-		}
-		Gsr.Client.Rpc.call_value(
-			"Clutter-Actor.set_translation", this,
-			OLLMrpc.args("fff",
-				(double) translate_x,
-				(double) translate_y,
-				(double) translate_z));
-	}
-	/**
 	 * Box for {@link allocation}. Setting it notifies {@code allocation}.
 	 * Not a GIR property.
 	 */
@@ -1126,15 +1073,6 @@
 		}
 		this.cached_scale_x = scale_x;
 		this.cached_scale_y = scale_y;
-		if (Gsr.Client.Clutter.Batch.enabled) {
-			Gsr.Client.Clutter.Batch.call_value(
-				"Clutter-Actor.set_scale", this, "scale-x",
-				OLLMrpc.args("d", scale_x));
-			Gsr.Client.Clutter.Batch.call_value(
-				"Clutter-Actor.set_scale", this, "scale-y",
-				OLLMrpc.args("d", scale_y));
-			return;
-		}
 		Gsr.Client.Rpc.call_value(
 			"Clutter-Actor.set_scale", this,
 			OLLMrpc.args("dd", scale_x, scale_y));

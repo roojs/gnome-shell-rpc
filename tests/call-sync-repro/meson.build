@@ -1629,56 +1629,6 @@ test(
   timeout: 5,
 )
 
-transform_property_batch_gate = executable(
-  'transform-property-batch-gate',
-  [
-    'transform-property-batch-gate.vala',
-    'transform-property-batch-gate-stubs.c',
-  ],
-  link_with: [
-    gsr_rpc_lib,
-    mutter_clutter_rpc_lib,
-    gsr_server_rpc_lib,
-  ],
-  dependencies: [
-    ocrpc_dep,
-    gsr_rpc_dep,
-    dependency('gio-unix-2.0'),
-    dependency('atk'),
-    dependency('pango'),
-    dependency('graphene-gobject-1.0'),
-    dependency('mutter-cogl-' + mutter_api_version),
-    dependency('mutter-mtk-' + mutter_api_version),
-  ],
-  vala_args: ocrpc_vala_args + [
-    '--pkg=gsr-rpc-16',
-    '--pkg=gsr-rpc-shared',
-    '--pkg=gsr-server-rpc',
-    '--pkg=mutter-clutter-rpc-' + mutter_api_version,
-    '--pkg=atk',
-    '--pkg=pango',
-    '--pkg=graphene-gobject-1.0',
-    '--pkg=mutter-cogl-' + mutter_api_version,
-    '--pkg=mutter-mtk-' + mutter_api_version,
-    '--vapidir', gsr_rpc_build_dir,
-    '--vapidir', gsr_server_build_dir,
-    '--vapidir', clutter_rpc_build_dir,
-    '--vapidir', meson.project_build_root() / 'vapi',
-  ],
-  c_args: [
-    '-rdynamic',
-    '-I' + meson.current_source_dir(),
-    '-include', 'transform-property-batch-gate-extern.h',
-    '-I' + gsr_rpc_build_dir,
-    '-I' + gsr_server_build_dir,
-    '-I' + clutter_rpc_build_dir,
-    '-I' + meson.project_source_root() / 'src' / 'client' / 'libmutter-clutter-rpc-16',
-  ],
-  link_args: ['-rdynamic'],
-  build_rpath: ocrpc_rpath + ':' + client_lib_rpath,
-  install: false,
-)
-
 # Installed-session regression: packaged libocrpc must satisfy gsr (not stale /usr .so).
 if fs.exists('/usr/bin/gsr-client')
   gsr_installed_ocrpc_gate = find_program(
@@ -1692,17 +1642,6 @@ if fs.exists('/usr/bin/gsr-client')
   )
 endif
 
-transform_batch_gate_src = meson.project_build_root() / 'src'
-test(
-  'transform-property-batch-deferred',
-  transform_property_batch_gate,
-  env: [
-    'GI_TYPELIB_PATH=' + transform_batch_gate_src + ':' + mutter_typelib_dir,
-    'LD_LIBRARY_PATH=' + client_lib_rpath,
-  ],
-  depends: [clutter_rpc_typelib, mutter_clutter_rpc_lib],
-  timeout: 10,
-)
 
 
 

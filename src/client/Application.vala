@@ -8,9 +8,6 @@ namespace Gsr.Client
 {
 	public class Application : GLib.Application, Gsr.ApplicationInterface
 	{
-		internal static Gjs.Context? js_context;
-		private static bool boot_complete = false;
-
 		private const string APPLICATION_ID = "org.gnome.ShellRpc";
 
 		private static bool opt_debug = false;
@@ -72,25 +69,6 @@ namespace Gsr.Client
 			Gsr.debug_critical_enabled = Application.opt_debug_critical;
 			remaining = parsed;
 			return 0;
-		}
-
-		/**
-		 * Replace Alt+F2 restart. {@code restart.js} overwrites
-		 * {@code RunDialog._restart} so {@code r} replaces the client.
-		 * {@code init.js} does not return, so
-		 * {@link Clutter.Batch.notify_ready} calls this.
-		 */
-		[CCode (cname = "gsr_client_application_replace_alt_f2")]
-		public static void replace_alt_f2()
-		{
-			if (Application.boot_complete || Application.js_context == null) {
-				return;
-			}
-			uint8 status = 0;
-			Application.js_context.eval_module_file(
-				"resource:///org/gnome/shell-rpc/restart.js",
-				out status);
-			Application.boot_complete = true;
 		}
 
 		/**
@@ -195,10 +173,10 @@ namespace Gsr.Client
 			}
 
 			var ctx = this.open_context({ "resource:///org/gnome/shell" });
-			Application.js_context = ctx;
 			Gsr.Client.Rpc.call_value("Server-Bootstrap.begin_shell_startup");
 			uint8 status = 0;
 			ctx.eval_module_file("resource:///org/gnome/shell/ui/init.js", out status);
+			ctx.eval_module_file("resource:///org/gnome/shell-rpc/restart.js", out status);
 			return 0;
 		}
 

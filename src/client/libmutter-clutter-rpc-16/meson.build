@@ -164,7 +164,6 @@ mutter_clutter_rpc_lib = shared_library(
     '--vapidir', gsr_rpc_build_dir,
     '--vapidir', meson.current_source_dir(),
     '--pkg=gsr-clutter-effect-abi',
-    '--pkg=gsr-client-application',
     '--vapidir', meson.project_build_root() / 'vapi',
     '--vapidir', meson.project_source_root() / 'vapi',
   ],

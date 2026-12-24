@@ -1,12 +1,10 @@
 # Desktop Cube horizontal swipe does not rotate workspaces
 
+**Status:** ✔️ archived 2026-12-24 — superseded by [`docs/bugs/2026-12-24-desktop-cube-motion-and-caching.md`](../2026-12-24-desktop-cube-motion-and-caching.md). Correctness fixes listed under **Applied** landed; the remaining mid-drag responsiveness failure and nested panel `MOTION` `state=0` follow-up moved into [`2026-12-24-desktop-cube-motion-and-caching.md`](../2026-12-24-desktop-cube-motion-and-caching.md).
+
 ## Valid stop points (Golden Rule)
 
-**Open until one of these is true.**
-
-**Chat when pausing work:** [`docs/debugging.md`](../debugging.md) § *What you send* — one line only on a **valid** stop (A or B below). Everything else stays in this file. Stop A → `I've stopped because I've reached stop A.`; stop B → `Can you review the proposal in docs/bugs/2026-11-14-desktop-cube-swipe-drag.md — <why>`.
-
-**Invalid stops (keep working):** doc or bug-file edits, rule acknowledgements, task-result summaries, apologies, or any excuse after the user said **carry on** or asked about stopping. Do not pause chat to report that you updated text unless the user asked for that edit.
+**Archived — superseded by [`2026-12-24-desktop-cube-motion-and-caching.md`](../2026-12-24-desktop-cube-motion-and-caching.md).** Original checklist preserved below for history.
 
 | Stop | Meaning |
 |------|---------|
@@ -30,9 +28,9 @@ Close this bug only when **every** line is satisfied on the **same** live sessio
 
 `tests/live-session/live-panel-cube-stop-a`, `Gsr-Clutter-Actor.pointer_hdrag`, `Meta-Display.get_active_workspace_index`, `ydotool`, and compositor RPC clients are allowed for engineering only. A harness `ok` or `before=N after=M` is **not** stop A and must not be written as “fixed” or “CLOSED — stop A” in this file.
 
-## Status (2026-12-06, VM time)
+## Historical status (2026-12-06, VM time)
 
-**OPEN — not Stop A.** Alan (2026-12-11): live login pan still **totally unusable** (lag, cube does not track pointer). **Performance / RPC flood** is tracked separately: [`2026-12-11-workspace-cube-transform-rpc-flood.md`](2026-12-11-workspace-cube-transform-rpc-flood.md). This file remains gesture, input surface, harness, and reparent (`src/server/rpc/Server.vala` `Connection.ready` gate) work.
+Alan (2026-12-11): live login pan still **totally unusable** (lag, cube does not track pointer). **Performance / RPC flood** was split to [`2026-12-11-workspace-cube-transform-rpc-flood.md`](2026-12-11-workspace-cube-transform-rpc-flood.md); both files are now superseded by [`docs/bugs/2026-12-24-desktop-cube-motion-and-caching.md`](../2026-12-24-desktop-cube-motion-and-caching.md).
 
 Console captures on the host: `/tmp/gsr-cube-overview-before.png`, `/tmp/gsr-cube-overview-during.png`, `/tmp/gsr-cube-overview-after.png`.
 
@@ -41,8 +39,8 @@ Exact build for the overview control: VM `/usr` install from 2026-11-29 21:46 HK
 Do not add a `ClickGesture.enabled` Vala property. Do not rename `gsr_key_binding_enter` / `gsr_key_binding_leave`. Do not `pkill -f gsr-server` while a user session is up.
 
 Related but different:
-- [`docs/bugs/done/2026-11-07-desktop-cube-lockup.md`](done/2026-11-07-desktop-cube-lockup.md) — enable lockup from `Stage.perspective` / `ClutterPerspective` write (`parent is null`). Fixed for local mutter 16.
-- [`docs/bugs/2026-11-05-app-grid-swipe-disappears.md`](2026-11-05-app-grid-swipe-disappears.md) — app-grid upward swipe → `Invalid position NaN` via `PanGesture` / `swipeTracker.js`. Same gesture neighborhood; not cube rotation.
+- [`docs/bugs/done/2026-11-07-desktop-cube-lockup.md`](2026-11-07-desktop-cube-lockup.md) — enable lockup from `Stage.perspective` / `ClutterPerspective` write (`parent is null`). Fixed for local mutter 16.
+- [`docs/bugs/2026-11-05-app-grid-swipe-disappears.md`](../2026-11-05-app-grid-swipe-disappears.md) — app-grid upward swipe → `Invalid position NaN` via `PanGesture` / `swipeTracker.js`. Same gesture neighborhood; not cube rotation.
 
 ## Diagnosis
 
@@ -287,7 +285,7 @@ miss Error: miss overview-swipe
 
 `src/server/libmutter-clutter-18/ClutterActor.vala` — `Gsr-Clutter-Actor.pointer_hdrag` (harness only; see **Harness work** above).
 
-`tests/live-session/live-panel-cube-stop-a` — engineering harness on `wayland-0`; **does not** close stop A.
+`tests/live-session/live-panel-cube-stop-a` + `live-seat-cube-bar.sh` — seat vs compositor tiers documented in [`tests/live-session/README.md`](../../../tests/live-session/README.md). Compositor `engineering-ok` must **not** trigger a manual retest ask; use **`live-seat-cube-bar.sh`** seat bar first.
 
 ## LLM efforts
 
@@ -361,3 +359,5 @@ miss Error: miss overview-swipe
 - 2026-12-11. Alan login test: works once, then barely / not again; laggy, not passable — **not Stop A.** Applied `conn.stopping`/`conn.stopped` reparent only when `Connection.ready` (shell client after `notify_ready`), so harness `--ws-only` disconnect should not break `window_group` parenting.
 - 2026-12-11. Alan: revert VM GDM autologin (was enabled 2026-11-21 for agent cube tests). Removed `AutomaticLoginEnable` / `AutomaticLogin` from `/etc/gdm3/custom.conf`; backup `/etc/gdm3/custom.conf.bak-before-no-autologin`.
 - 2026-12-11. Alan after reparent fix install: “a tad better but still totally unusable” on real login — **not Stop A.** Lag / RPC volume spun out to [`2026-12-11-workspace-cube-transform-rpc-flood.md`](2026-12-11-workspace-cube-transform-rpc-flood.md).
+- 2026-12-18. **Seat automation:** guest `ydotool mousemove --absolute` does not change pointer Y over SSH (`click 0xC0` always reports `y≈110`); harness preflight probes stuck-Y. **Host bar** `live-seat-cube-bar-host.sh` + `virsh-tablet-hdrag.sh` (QEMU HID tablet `input-send-event`): bidirectional overview + desktop `y=400` drags → `seat-bar-ok` (e.g. overview `2→3`, desktop `3→2`), overview stays open. Compositor `pointer_hdrag` still changes ws when tablet does not. Nested `desktop-cube-swipe/ui/init` still **`miss panel-swipe`** — panel `MOTION` `state=0` on `St` captured path (`panel began=0`; overview/desktop paths OK in same run). **Not Stop A.**
+- 2026-12-24. User: close and archive both cube bug reports as superseded by the new motion-coalescing and transform-caching strategy in [`docs/bugs/2026-12-24-desktop-cube-motion-and-caching.md`](../2026-12-24-desktop-cube-motion-and-caching.md).

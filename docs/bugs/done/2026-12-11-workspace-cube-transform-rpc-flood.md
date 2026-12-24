@@ -1,24 +1,22 @@
 # Live GSR: workspace / Desktop Cube transform updates flood the RPC socket
 
-**Do not stop chat or tell Alan this is improved/fixed until live pan is verified:** graphical `gsr` on `wayland-0`, Desktop Cube on, real click-and-drag on the panel (or the surface he uses) — the cube must **visibly move during the drag**, not only change workspace on release. Headless `desktop-cube-swipe: ok`, gates, `meson install`, and journal greps **do not** count.
+**Status:** ✔️ archived 2026-12-24 — superseded by [`docs/bugs/2026-12-24-desktop-cube-motion-and-caching.md`](../2026-12-24-desktop-cube-motion-and-caching.md). Analysis showed the `Batch.vala` runtime transform-deferral path saved nearly zero RPCs (interleaved getters and non-batched calls flush every actor immediately) and missed the primary cause of mid-drag freeze (`Clutter.vala` `do ... while (flush_again)` event-drain starvation under 60–125 Hz motion). Cleanup of the `Batch.vala` / synthetic-state code is Phase 1 of [`2026-12-24-desktop-cube-motion-and-caching.md`](../2026-12-24-desktop-cube-motion-and-caching.md).
 
-## Status (2026-12-13)
-
-**OPEN — live pan not verified.** Alan: reporting headless/journal progress without console pan proof wastes his time (banner above).
+## Historical status (2026-12-13)
 
 **2026-12-13 VM live prove (`192.168.122.115`, installed `/usr`, `wayland-0`, cube extension enabled):** `live-panel-cube-stop-a --panel-only` → workspace unchanged; `ydotool` panel drag → `ws 0→0` (ydotool reports all motion at `y=110` regardless of requested Y — cannot drive overview/panel from SSH). Compositor `pointer_hdrag` overview path → `ok before=3 after=2` but **virsh console frames stay flat desktop** — no overview/cube visible mid-drag (matches “changes workspace but cube does not track”).
 
 **Proved on VM journal (`org.gnome.ShellRpc@wayland`):** ~9k `uncaught error … -32602` from `Clutter_generated.vala` during swipe while runtime defer flushed transforms via `Gsr-Clutter-Actor.add_properties`. Headless cube log with batch on had **1044** `-32602` at `set_scale` / batch flush.
 
-**Fix in tree:** `Batch.flush_prop` applies deferred transforms with per-key `Clutter-Actor.set_property` RPC (Gi wire types), not broken bulk `add_properties`. Gate `transform-property-batch-deferred` PASS; headless re-run **0** `-32602` (smoke did not reach `ok` before timeout on that run). **`sudo ninja -C build install`** on VM + ShellRpc restart — Alan retries pan.
+**Fix tried in tree (superseded — scheduled for removal in [`2026-12-24-desktop-cube-motion-and-caching.md`](../2026-12-24-desktop-cube-motion-and-caching.md) Phase 1):** `Batch.flush_prop` applies deferred transforms with per-key `Clutter-Actor.set_property` / `set_rotation_angle` / `set_translation` RPCs, not bulk `add_properties`.
 
-This bug is the **performance / RPC-volume** side. Gesture wiring, seat vs compositor input, and `window_group` reparent on harness disconnect are tracked in [`2026-11-14-desktop-cube-swipe-drag.md`](2026-11-14-desktop-cube-swipe-drag.md). That file’s Stop A (Alan confirms smooth cube on his pan) **depends on this bug being solved** for live `gsr`, not only on extension `DragGesture` behaviour.
+This bug was the **performance / RPC-volume** side alongside [`2026-11-14-desktop-cube-swipe-drag.md`](2026-11-14-desktop-cube-swipe-drag.md). Both are now superseded by [`docs/bugs/2026-12-24-desktop-cube-motion-and-caching.md`](../2026-12-24-desktop-cube-motion-and-caching.md).
 
 ## Guiding constraints (Alan, 2026-12-12)
 
 Fixes stay at the **RPC boundary** — client stub / override / batch layer, server method handlers, and flush timing on the wire. **Do not** change gnome-shell JavaScript, Desktop Cube extension code, `GI_RPC_JS_OVERRIDE_DIR` overrides, or workspace-animation JS to “open a batch” or throttle updates. Stock shell + stock extensions must keep calling the same Clutter APIs; GSR coalesces or batches those calls transparently.
 
-**First approach:** extend the existing **property batch** path (`batch.whitelist`, `Gsr.Client.Clutter.Batch`, `Gsr-Clutter-Actor.add_properties`, generated-method deny + hand relays in `Actor.override.vala`). Prove with a gate counting RPCs before and after; then live cube drag feel.
+**First approach (tried and retired):** extend the existing **property batch** path (`batch.whitelist`, `Gsr.Client.Clutter.Batch`, `Gsr-Clutter-Actor.add_properties`, generated-method deny + hand relays in `Actor.override.vala`).
 
 ## What the user sees
 
@@ -93,35 +91,15 @@ Engineering-only (does **not** prove user-bar fix): `tests/gjs-embed/desktop-cub
 
 **Do not** use frequent `live-panel-cube-stop-a --ws-only` on the same session without the `Connection.ready` reparent fix installed (`src/server/rpc/Server.vala`); that used to break desktop animation independently.
 
-## Plan (RPC layer only)
+## Plan (superseded by [`2026-12-24-desktop-cube-motion-and-caching.md`](../2026-12-24-desktop-cube-motion-and-caching.md))
 
-Work follows [`docs/debugging.md`](../debugging.md): measure RPC volume, prove the fix off `src/` with a gate, then apply.
-
-### Phase 1 — Extend property batching (primary)
-
-Desktop Cube already triggers many `Clutter.Actor` setters; we change **how those setters cross the socket**, not the extension.
-
-1. **Whitelist / deny generated bodies** — Add transform-related methods and GObject property wire names to `src/client/libmutter-clutter-rpc-16/batch.whitelist` and `Clutter.deny` as needed: at minimum `Clutter.Actor.set_rotation_angle`, `Clutter.Actor.set_translation`, pivot setters used on the wire, and property keys that map to `rotation-angle-*`, `translation-*`, `pivot-point-*` (match what `add_properties` can apply on the server).
-2. **Hand relays in `Actor.override.vala`** — Where generated code must be replaced (same pattern as `translation_*` / `queue_relayout`), route through `Gsr.Client.Clutter.Batch.call_value` when `prop_batch_open`, else single RPC.
-3. **Flush points** — Keep or extend existing flush (`gsr_client_clutter_batch_flush_prop`, allocate path, `flush_prop` after layout). **Frame-bound flush (retry):** coalesce many setter calls per frame → **one `add_properties` per actor per frame** on the server, but only with a design that passed the regression above (no fake RPC success during `init.js`; do **not** re-ship naive `before-update` + runtime defer as attempted 2026-12-12).
-4. **Server** — Confirm `Gsr-Clutter-Actor.add_properties` applies transform fields correctly for cubed workspace actors; extend server handler only if whitelisted keys are missing (still stock clutter role, Gsr-owned method).
-
-### Phase 2 — Measure and prove
-
-- Gate under `tests/call-sync-repro/`: simulate N `set_rotation_angle` / `set_translation` calls on one leased actor; **current** expects high RPC count (or instrument mock); **fixed** expects one batched apply per flush.
-- Optional: headless `desktop-cube-swipe` run logs RPC count delta (engineering only).
-
-### Later (only if Phase 1 is insufficient)
-
-- **Dedicated Gsr batch RPC** — e.g. one `Gsr-Clutter-Actor.apply_transform_batch` for multiple properties per actor in one message (new Gsr API, not `Meta`). Still client/server only; no JS.
-- **Server-side debounce** — Coalesce duplicate method invocations on the same lease within a frame (harder; prefer client batch first).
-
-**Out of scope:** JavaScript or extension changes; disabling Desktop Cube; closing this bug on headless `ok` alone.
+Superseded by [`docs/bugs/2026-12-24-desktop-cube-motion-and-caching.md`](../2026-12-24-desktop-cube-motion-and-caching.md).
 
 ## Related
 
-- [`docs/bugs/2026-11-14-desktop-cube-swipe-drag.md`](2026-11-14-desktop-cube-swipe-drag.md) — input paths, `DragGesture`, harness, Stop A checklist.
-- [`docs/bugs/done/2026-11-07-desktop-cube-lockup.md`](done/2026-11-07-desktop-cube-lockup.md) — cube enable / perspective lockup (different failure).
+- [`docs/bugs/2026-12-24-desktop-cube-motion-and-caching.md`](../2026-12-24-desktop-cube-motion-and-caching.md) — replacement strategy (cleanup, measure, motion coalescing, getter caching).
+- [`docs/bugs/done/2026-11-14-desktop-cube-swipe-drag.md`](2026-11-14-desktop-cube-swipe-drag.md) — input paths, `DragGesture`, harness, Stop A checklist.
+- [`docs/bugs/done/2026-11-07-desktop-cube-lockup.md`](2026-11-07-desktop-cube-lockup.md) — cube enable / perspective lockup (different failure).
 
 ## LLM efforts
 
@@ -137,4 +115,7 @@ Desktop Cube already triggers many `Clutter.Actor` setters; we change **how thos
 - 2026-12-13. Alan: stop chat progress without **live pan** proof. Added top banner; reran VM console prove (ydotool panel fail; hdrag overview `3→2` with flat scanout throughout — captures under host `/tmp/gsr-live-pan{,2,3,4}/`). **Not** claiming fix or asking Alan to retest until console shows mid-drag cube.
 - 2026-12-12 (later). **Root cause:** `Batch.enabled` never flipped — `init.js` blocks in `run_main_loop`, so code after `eval_module_file(init.js)` never ran; defer stayed off → wrong per-axis `set_scale`/`set_translation` RPC (`-32602`). **Fix:** `Batch.on_shell_notify_ready()` from `Context.notify_ready` override; `restart.js` via `notify_ready_boot_fn`; full `fff`/`dd` when flag off. VM `/usr` headless cube: **0× `-32602`** in panel-drag window (was ~620). Live restart: shell started, **1×** `-32602` at boot (Meta_generated), not swipe flood.
 - 2026-12-16. **OLLMrpc `SocketSession` migration** + rename `Batch.enabled`. Local `ninja -C build` OK. VM `192.168.122.115`: rsync had stripped `vendor/gnome-shell/.git` → `rm -rf vendor/gnome-shell && ./scripts/gnome-shell-fetch.sh --ref=50.1`; full build; `sudo ninja -C build install`; ShellRpc restart. `meson test transform-property-batch-deferred` PASS. `live-panel-cube-stop-a --desktop-only` **ok** (`desktop` + `desktop-reverse`, ws changes). Post-run journal (2 min): **1×** `-32602` in `Meta_window_generated.vala` (not panel-drag flood). **Not Stop A** — no graphical pan proof.
-- 2026-12-16 (later). `pointer_hdrag` optional `GSR_POINTER_HDRAG_PACE_US` (server) so stepped drags can paint between motion events; `Batch.flush_runtime_transform_batch` coalesces `pivot-point-x/y` → `set_pivot_point`. VM `/usr` gsr-server rebuilt; `systemctl --user set-environment GSR_POINTER_HDRAG_PACE_US=40000`. Desktop hdrag harness window: **0×** `-32602`; virsh frames during paced drag still **flat desktop** on console (`/tmp/gsr-pan-paced2/`). **Not Stop A** (Alan login pan).
+- 2026-12-16 (later). `Batch.flush_runtime_transform_batch` coalesces `pivot-point-x/y` → `set_pivot_point`. Brief `GSR_POINTER_HDRAG_PACE_US` + `usleep` in `pointer_hdrag` **reverted** — blocks gsr-server/compositor for the whole RPC. Desktop hdrag: **0×** `-32602`; console still flat mid-burst. **Not Stop A**.
+- 2026-12-17. Harness rework: [`tests/live-session/README.md`](../../../tests/live-session/README.md), `live-seat-cube-bar.sh`, tiered stdout (`seat-ok` vs `engineering-ok`), default CLI is preflight-only (no silent hdrag `ok`). Manual retest only after seat bar + nested `desktop-cube-swipe` pass — not after compositor hdrag alone.
+- 2026-12-18. `GSR_POINTER_HDRAG_PACE_US` / `Posix.usleep` in `pointer_hdrag` removed (blocked compositor RPC thread). Live seat: `live-seat-cube-bar-host.sh` PASS on `192.168.122.115` via virsh tablet; guest `ydotool` seat bar fails stuck-Y preflight. Nested smoke default timeout 180s; still `miss panel-swipe` (input-state on panel path — cube bug). **Not Stop A.**
+- 2026-12-24. User: close and archive as superseded by [`docs/bugs/2026-12-24-desktop-cube-motion-and-caching.md`](../2026-12-24-desktop-cube-motion-and-caching.md); removal of the ineffective `Batch.vala` runtime-deferral code is Phase 1 of that plan.

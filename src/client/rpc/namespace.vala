@@ -5,9 +5,6 @@ namespace Gsr.Client.Rpc
 		GLib.Object? instance
 	) throws GLib.Error;
 
-	[CCode (cname = "gsr_client_clutter_batch_flush_all_deferred")]
-	private extern void gsr_client_clutter_batch_flush_all_deferred() throws GLib.Error;
-
 	/**
 	 * Sync RPC call with positional {@link GLib.Value}s and optional instance.
 	 *
@@ -240,14 +237,6 @@ namespace Gsr.Client.Rpc
 			if (notif.method == "RPC-Live-Callback.unregister") {
 				if (handlers != null) {
 					handlers.unset(notif.id);
-				}
-				return;
-			}
-			if (notif.method == "before-update" && notif.reply_id == 0) {
-				try {
-					gsr_client_clutter_batch_flush_all_deferred();
-				} catch (GLib.Error e) {
-					GLib.warning("transform batch flush before update: %s", e.message);
 				}
 			}
 		});
