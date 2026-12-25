@@ -8,8 +8,7 @@ namespace Gsr.Server.Clutter
 {
 	public class Clutter : GLib.Object
 	{
-		private static int queued_flush_depth;
-		private static bool flush_again;
+		private static bool flushing_leave;
 		private static global::Clutter.Stage? flush_stage;
 		/* Leave and other crossings are emitted with no current event.
 		 * dnd.js reads get_current_event() inside that long-press. */
@@ -38,11 +37,11 @@ namespace Gsr.Server.Clutter
 				null
 			);
 			OLLMrpc.Request.register_live("Gsr-Clutter", helper);
-			/* A pointer burst queues motions. Delivering one blocks on the
-			 * client, and the main loop takes the rest of the burst while
-			 * that delivery is still on the stack. Flush again when it
-			 * returns, or the long-press timeout runs first and the drag
-			 * never starts. */
+			/* Flush queued stage events only on LEAVE so batched drag
+			 * motions still reach ClutterClickAction before a
+			 * synthesized leave cancels long-press (dnd.js). Draining
+			 * on MOTION defeats Mutter's native motion compression and
+			 * starves ClutterFrameClock mid-drag. */
 			global::Clutter.Event.add_filter(null, (event, event_actor) => {
 				if (global::Clutter.get_current_event() == null) {
 					open_event = clutter_event_copy(event);
@@ -56,16 +55,11 @@ namespace Gsr.Server.Clutter
 				if (flush_stage == null) {
 					return false;
 				}
-				if (queued_flush_depth > 0) {
-					flush_again = true;
-					return false;
-				}
-				do {
-					flush_again = false;
-					queued_flush_depth++;
+				if (event.get_type() == global::Clutter.EventType.LEAVE && !flushing_leave) {
+					flushing_leave = true;
 					_clutter_stage_process_queued_events(flush_stage);
-					queued_flush_depth--;
-				} while (flush_again);
+					flushing_leave = false;
+				}
 				return false;
 			});
 			return helper;

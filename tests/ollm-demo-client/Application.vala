@@ -64,6 +64,7 @@ namespace Gsr.RpcClient
 			Gsr.debug_critical_enabled =
 				Application.opt_debug_critical;
 
+			OLLMrpc.rpc_register();
 			Gsr.Shared.Rectangle.rpc_register();
 			Gsr.Shared.Window.rpc_register();
 			OLLMrpc.Daemon.rpc_register();

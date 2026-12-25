@@ -743,6 +743,34 @@ test(
   suite: 'signal-reentrancy',
   timeout: 20,
 )
+
+# 100 Hz drag paint starvation (Clutter.vala flush_again loop) and
+# coalescing + paint-yield fix, plus dnd.js long-press cancel invariant.
+motion_coalesce_gate = executable(
+  'motion-coalesce-gate',
+  'motion-coalesce-gate.vala',
+  dependencies: [mutter_vapi_dep, mutter_dep],
+  vala_args: mutter_vala_args,
+  c_args: ['-I' + meson.project_source_root() / 'vapi'],
+  link_args: ['-lm'],
+  build_rpath: compositor_rpath,
+  install: false,
+)
+
+test(
+  'motion-coalesce-current',
+  motion_coalesce_gate,
+  args: ['current'],
+  should_fail: true,
+  timeout: 20,
+)
+
+test(
+  'motion-coalesce-fixed',
+  motion_coalesce_gate,
+  args: ['fixed'],
+  timeout: 20,
+)
 endif
 
 # Unset boolean return must not stop a true-handled signal chain.

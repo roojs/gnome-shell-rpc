@@ -25,6 +25,7 @@ gsr_rpc_lib = shared_library(
   'gsr-rpc-16',
   files(
     'namespace.vala',
+    'Session.vala',
     meson.project_source_root() / 'src' / 'client' / 'Cancellable.vala',
     'VfuncRelay.vala',
     'c-vfunc-relay.c',

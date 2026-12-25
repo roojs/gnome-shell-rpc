@@ -354,6 +354,7 @@ private static bool run_seat_panel(out string path, out int before, out int afte
 
 public int main(string[] args)
 {
+	OLLMrpc.rpc_register();
 	OLLMrpc.Daemon.rpc_register();
 
 	var socket_path = GLib.Environment.get_variable("MUTTER_RPC_SOCKET");

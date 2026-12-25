@@ -151,6 +151,17 @@ async function run(main) {
 		+ ' near=' + persp.z_near
 		+ ' far=' + persp.z_far);
 
+	// Calibrate XTest root-vs-stage origin offset (non-zero in nested X11).
+	const now = () => GLib.get_monotonic_time();
+	virt.notify_absolute_motion(now(), 400, 300);
+	await delay(80);
+	const [calX, calY] = global.get_pointer();
+	const ox = 400 - calX;
+	const oy = 300 - calY;
+	const stageW = Math.round(global.stage.width);
+	const stageH = Math.round(global.stage.height);
+	smokeLog('stage=' + stageW + 'x' + stageH + ' origin=' + ox + ',' + oy);
+
 	// Ensure we are on desktop (NORMAL), not startup overview.
 	if (main.overview.visible) {
 		main.overview.hide();
@@ -176,7 +187,17 @@ async function run(main) {
 		}
 	});
 	const peId = deskTracker.connect('end', () => { panelEnded++; });
-	await dragRange(virt, 1200, 730, 10);
+	let panelStartX = Math.round(stageW * 0.65);
+	for (let x = stageW - 20; x >= 20; x -= 20) {
+		if (global.stage.get_actor_at_pos(Clutter.PickMode.REACTIVE, x, 10) === main.panel) {
+			panelStartX = x;
+			break;
+		}
+	}
+	const panelEndX = Math.max(20, panelStartX - Math.round(stageW * 0.5));
+	smokeLog('panel-target startX=' + panelStartX + ' endX=' + panelEndX
+		+ ' pick=' + actorChain(global.stage.get_actor_at_pos(Clutter.PickMode.REACTIVE, panelStartX, 10)));
+	await dragRange(virt, ox + panelStartX, ox + panelEndX, oy + 10);
 	deskTracker.disconnect(pbId);
 	deskTracker.disconnect(puId);
 	deskTracker.disconnect(peId);
@@ -188,10 +209,11 @@ async function run(main) {
 		+ ' activitiesGetEnabled=' + activities?._clickGesture?.get_enabled()
 		+ ' cube=[' + panelSampled + ']');
 
-	// 1b. Keyboard workspace switch (Ctrl+Alt+Right) in NORMAL mode.
+	// 1b. Keyboard workspace switch (Ctrl+Alt+Left/Right) in NORMAL mode.
 	const wsBeforeKey = wm.get_active_workspace_index();
 	let keySampled = '';
-	global.fire_key(Clutter.KEY_Right,
+	const keySym = wsBeforeKey > 0 ? Clutter.KEY_Left : Clutter.KEY_Right;
+	global.fire_key(keySym,
 		Clutter.ModifierType.CONTROL_MASK | Clutter.ModifierType.MOD1_MASK);
 	await delay(120);
 	const keyMon = main.wm._workspaceAnimation._switchData?.monitors?.[0];
@@ -207,8 +229,7 @@ async function run(main) {
 	smokeLog('key-switch before=' + wsBeforeKey + ' after=' + wsAfterKey
 		+ ' cube=[' + keySampled + ']');
 
-	const now = () => GLib.get_monotonic_time();
-	virt.notify_absolute_motion(now(), 40, 10);
+	virt.notify_absolute_motion(now(), ox + 40, oy + 10);
 	await delay(50);
 	virt.notify_button(now(), 1, Clutter.ButtonState.PRESSED);
 	await delay(50);
@@ -243,7 +264,7 @@ async function run(main) {
 	ovTracker.connect('begin', () => { ovBegan++; });
 	ovTracker.connect('update', () => { ovUpdated++; });
 	ovTracker.connect('end', () => { ovEnded++; });
-	await dragRange(virt, 800, 240, 400);
+	await dragRange(virt, ox + Math.round(stageW * 0.70), ox + Math.round(stageW * 0.20), oy + Math.round(stageH * 0.55));
 	smokeLog('overview began=' + ovBegan + ' updated=' + ovUpdated
 		+ ' ended=' + ovEnded + ' ws=' + wm.get_active_workspace_index());
 
@@ -272,7 +293,7 @@ async function run(main) {
 	const dbId = deskTracker.connect('begin', () => { deskBegan++; });
 	const duId = deskTracker.connect('update', () => { deskUpdated++; });
 	const deId = deskTracker.connect('end', () => { deskEnded++; });
-	await dragRange(virt, 240, 800, 400);
+	await dragRange(virt, ox + Math.round(stageW * 0.2), ox + Math.round(stageW * 0.85), oy + Math.round(stageH * 0.5));
 	deskTracker.disconnect(dbId);
 	deskTracker.disconnect(duId);
 	deskTracker.disconnect(deId);

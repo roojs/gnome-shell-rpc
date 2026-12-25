@@ -73,7 +73,7 @@ namespace Gsr.Client.Rpc
 		public InvokeHandler handler;
 	}
 
-	public OLLMrpc.Client.SocketSession client;
+	public Session client;
 	private bool connected = false;
 
 	[CCode (cname = "gsr_client_clutter_register")]
@@ -171,6 +171,7 @@ namespace Gsr.Client.Rpc
 			return;
 		}
 
+		OLLMrpc.rpc_register();
 		Gsr.Shared.rpc_register();
 		OLLMrpc.Daemon.rpc_register();
 		gsr_client_clutter_register();
@@ -189,7 +190,7 @@ namespace Gsr.Client.Rpc
 		}
 		GLib.debug("mutter socket path %s", socket_path);
 
-		client = new OLLMrpc.Client.SocketSession("", "", socket_path) {
+		client = new Session(socket_path) {
 			live_handles = true,
 			/* OLLMrpc default is true; keep it. Never hard-disable. */
 			debug = true,

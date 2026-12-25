@@ -99,6 +99,11 @@ Workspace.get_work_area_for_monitor
 WorkspaceManager.n_workspaces
 WorkspaceManager.get_n_workspaces
 WorkspaceManager.get_workspace_by_index
+WorkspaceManager.layout_rows
+WorkspaceManager.get_layout_rows
+WorkspaceManager.layout_columns
+WorkspaceManager.get_layout_columns
+WorkspaceManager.override_workspace_layout
 Display.add_keybinding
 # Out-of-process shell: compositor lists windows as snapshot rows
 # (Meta-Display.list_windows / Gsr.Shared.Window), not in-process GList<Meta.Window>.

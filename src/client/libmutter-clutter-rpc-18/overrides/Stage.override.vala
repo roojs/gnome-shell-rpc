@@ -4,13 +4,27 @@
 	 * writer closes the connection. {@code get_perspective} already
 	 * returns the record as bytes.
 	 */
+	private Perspective cached_perspective;
+	private bool perspective_known = false;
+
+	construct {
+		this.notify["allocation"].connect(() => {
+			this.perspective_known = false;
+		});
+	}
+
 	[CCode (cname = "clutter_stage_get_perspective")]
 	public void get_perspective(out Perspective perspective)
 	{
-		var response = Gsr.Client.Rpc.call_value(
-			"Clutter-Stage.get_perspective", this);
+		if (this.perspective_known) {
+			perspective = this.cached_perspective;
+			return;
+		}
+		var response = Gsr.Client.Rpc.call_value("Clutter-Stage.get_perspective", this);
 		var blob = (GLib.Bytes) response.args.get(0).get_boxed();
-		perspective = *((Perspective*) blob.get_data());
+		this.cached_perspective = *((Perspective*) blob.get_data());
+		this.perspective_known = true;
+		perspective = this.cached_perspective;
 	}
 
 	public Perspective perspective {

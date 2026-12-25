@@ -119,6 +119,39 @@
 	double cached_scale_y = 1.0;
 	string actor_name = "";
 	bool name_known = false;
+	uint32[] easing_durations = {};
+	bool easing = false;
+	/* Bitmask: 0=translation, 1=rx, 2=ry, 3=rz, 4=pivot, 5=pivot_z,
+	 * 6=opacity. */
+	uint anim_known = 0;
+	float cached_tx = 0.0f;
+	float cached_ty = 0.0f;
+	float cached_tz = 0.0f;
+	double cached_rx = 0.0;
+	double cached_ry = 0.0;
+	double cached_rz = 0.0;
+	float cached_pivot_x = 0.0f;
+	float cached_pivot_y = 0.0f;
+	float cached_pivot_z = 0.0f;
+	uint32 cached_opacity = 255;
+	bool cached_clip_to_allocation = false;
+	bool clip_to_allocation_known = false;
+	TextDirection cached_text_direction = TextDirection.default;
+	bool text_direction_known = false;
+	float cached_x = 0.0f;
+	uint64 x_turn = 0;
+	float cached_y = 0.0f;
+	uint64 y_turn = 0;
+	float cached_width = 0.0f;
+	uint64 width_turn = 0;
+	float cached_height = 0.0f;
+	uint64 height_turn = 0;
+	private GLib.GenericArray<Actor> children_cache {
+		get; default = new GLib.GenericArray<Actor>();
+	}
+	uint64 children_turn = 0;
+	weak Actor? cached_parent;
+	uint64 cached_parent_turn = 0;
 
 	/**
 	 * Initial property sets, held until the first call that is
@@ -895,6 +928,16 @@
 			return;
 		}
 		this.priv_destroying = true;
+		this.children_turn = 0;
+		this.children_cache.length = 0;
+		if (this.cached_parent != null) {
+			this.cached_parent.children_turn = 0;
+			this.cached_parent.children_cache.length = 0;
+		}
+		this.x_turn = 0;
+		this.y_turn = 0;
+		this.width_turn = 0;
+		this.height_turn = 0;
 		unowned string type_name = this.get_type().name();
 		if (type_name.has_prefix("Gjs_")) {
 			GLib.Signal.emit_by_name(this, "destroy");
@@ -912,12 +955,19 @@
 	 */
 	public Graphene.Point pivot_point {
 		get {
+			Graphene.Point point = {};
+			if ((this.anim_known & (1u << 4)) != 0) {
+				point.init(this.cached_pivot_x, this.cached_pivot_y);
+				return point;
+			}
 			var response = Gsr.Client.Rpc.call_value(
 				"Clutter-Actor.get_pivot_point", this);
-			var x = (float) response.args.get(0).get_float();
-			var y = (float) response.args.get(1).get_float();
-			Graphene.Point point = {};
-			point.init(x, y);
+			this.cached_pivot_x = (float) response.args.get(0).get_float();
+			this.cached_pivot_y = (float) response.args.get(1).get_float();
+			if (!this.easing) {
+				this.anim_known |= (1u << 4);
+			}
+			point.init(this.cached_pivot_x, this.cached_pivot_y);
 			return point;
 		}
 		[CCode (cname = "gsr_clutter_actor_set_pivot_point_point")]
@@ -936,9 +986,423 @@
 	[CCode (cname = "clutter_actor_set_pivot_point")]
 	public void set_pivot_point(double pivot_x, double pivot_y)
 	{
+		var px = (float) pivot_x;
+		var py = (float) pivot_y;
+		if (!this.easing && (this.anim_known & (1u << 4)) != 0
+				&& this.cached_pivot_x == px && this.cached_pivot_y == py) {
+			return;
+		}
+		this.cached_pivot_x = px;
+		this.cached_pivot_y = py;
+		this.anim_known = this.easing ? (this.anim_known & ~(1u << 4)) : (this.anim_known | (1u << 4));
 		Gsr.Client.Rpc.call_value(
 			"Clutter-Actor.set_pivot_point", this,
 			OLLMrpc.args("ff", pivot_x, pivot_y));
+	}
+
+	public float pivot_point_z {
+		[CCode (cname = "clutter_actor_get_pivot_point_z")]
+		get {
+			if ((this.anim_known & (1u << 5)) != 0) {
+				return this.cached_pivot_z;
+			}
+			var response = Gsr.Client.Rpc.call_value("Clutter-Actor.get_pivot_point_z", this);
+			this.cached_pivot_z = (float) response.retval.get_float();
+			if (!this.easing) {
+				this.anim_known |= (1u << 5);
+			}
+			return this.cached_pivot_z;
+		}
+		[CCode (cname = "clutter_actor_set_pivot_point_z")]
+		set {
+			if (!this.easing && (this.anim_known & (1u << 5)) != 0 && this.cached_pivot_z == value) {
+				return;
+			}
+			this.cached_pivot_z = value;
+			this.anim_known = this.easing ? (this.anim_known & ~(1u << 5)) : (this.anim_known | (1u << 5));
+			Gsr.Client.Rpc.call_value("Clutter-Actor.set_pivot_point_z", this, OLLMrpc.args("f", (double) value));
+		}
+	}
+
+	public uint32 opacity {
+		[CCode (cname = "clutter_actor_get_opacity")]
+		get {
+			if ((this.anim_known & (1u << 6)) != 0) {
+				return this.cached_opacity;
+			}
+			var response = Gsr.Client.Rpc.call_value("Clutter-Actor.get_opacity", this);
+			this.cached_opacity = (uint32) response.retval.get_uchar();
+			if (!this.easing) {
+				this.anim_known |= (1u << 6);
+			}
+			return this.cached_opacity;
+		}
+		[CCode (cname = "clutter_actor_set_opacity")]
+		set {
+			if (!this.easing && (this.anim_known & (1u << 6)) != 0 && this.cached_opacity == value) {
+				return;
+			}
+			this.cached_opacity = value;
+			this.anim_known = this.easing ? (this.anim_known & ~(1u << 6)) : (this.anim_known | (1u << 6));
+			Gsr.Client.Clutter.Batch.call_value("Clutter-Actor.set_opacity", this, "opacity",
+				OLLMrpc.args("y", (int) value));
+		}
+	}
+
+	public bool clip_to_allocation {
+		[CCode (cname = "clutter_actor_get_clip_to_allocation")]
+		get {
+			if (this.clip_to_allocation_known) {
+				return this.cached_clip_to_allocation;
+			}
+			var response = Gsr.Client.Rpc.call_value("Clutter-Actor.get_clip_to_allocation", this);
+			this.cached_clip_to_allocation = (bool) response.retval.get_boolean();
+			this.clip_to_allocation_known = true;
+			return this.cached_clip_to_allocation;
+		}
+		[CCode (cname = "clutter_actor_set_clip_to_allocation")]
+		set {
+			if (this.clip_to_allocation_known && this.cached_clip_to_allocation == value) {
+				return;
+			}
+			this.cached_clip_to_allocation = value;
+			this.clip_to_allocation_known = true;
+			Gsr.Client.Rpc.call_value("Clutter-Actor.set_clip_to_allocation", this, OLLMrpc.args("b", value));
+		}
+	}
+
+	public TextDirection text_direction {
+		[CCode (cname = "clutter_actor_get_text_direction")]
+		get {
+			if (this.text_direction_known) {
+				return this.cached_text_direction;
+			}
+			var response = Gsr.Client.Rpc.call_value("Clutter-Actor.get_text_direction", this);
+			this.cached_text_direction = (TextDirection) response.retval.get_int();
+			this.text_direction_known = true;
+			return this.cached_text_direction;
+		}
+		[CCode (cname = "clutter_actor_set_text_direction")]
+		set {
+			if (this.text_direction_known && this.cached_text_direction == value) {
+				return;
+			}
+			this.cached_text_direction = value;
+			this.text_direction_known = (value != TextDirection.default);
+			Gsr.Client.Rpc.call_value("Clutter-Actor.set_text_direction", this, OLLMrpc.args("i", (int) value));
+		}
+	}
+
+	public void save_easing_state()
+	{
+		var dur = this.easing_durations.length == 0 ? 250u : this.easing_durations[this.easing_durations.length - 1];
+		this.easing_durations += dur;
+		this.easing = dur > 0;
+		Gsr.Client.Rpc.call_value("Clutter-Actor.save_easing_state", this);
+	}
+
+	public void set_easing_duration(uint32 msecs)
+	{
+		if (this.easing_durations.length > 0) {
+			this.easing_durations[this.easing_durations.length - 1] = msecs;
+			this.easing = msecs > 0;
+		}
+		Gsr.Client.Rpc.call_value("Clutter-Actor.set_easing_duration", this, OLLMrpc.args("u", (uint) msecs));
+	}
+
+	public void restore_easing_state()
+	{
+		if (this.easing_durations.length > 0) {
+			this.easing_durations.resize(this.easing_durations.length - 1);
+		}
+		this.easing = this.easing_durations.length > 0
+			&& this.easing_durations[this.easing_durations.length - 1] > 0;
+		Gsr.Client.Rpc.call_value("Clutter-Actor.restore_easing_state", this);
+	}
+
+	public void add_transition(string name, Transition transition)
+	{
+		this.anim_known = 0;
+		this.x_turn = 0;
+		this.y_turn = 0;
+		this.width_turn = 0;
+		this.height_turn = 0;
+		Gsr.Client.Rpc.call_value("Clutter-Actor.add_transition", this, OLLMrpc.args("so", name, transition));
+	}
+
+	public void remove_transition(string name)
+	{
+		this.anim_known = 0;
+		this.x_turn = 0;
+		this.y_turn = 0;
+		this.width_turn = 0;
+		this.height_turn = 0;
+		Gsr.Client.Rpc.call_value("Clutter-Actor.remove_transition", this, OLLMrpc.args("s", name));
+	}
+
+	public void remove_all_transitions()
+	{
+		this.anim_known = 0;
+		this.x_turn = 0;
+		this.y_turn = 0;
+		this.width_turn = 0;
+		this.height_turn = 0;
+		Gsr.Client.Rpc.call_value("Clutter-Actor.remove_all_transitions", this);
+	}
+
+	public float x {
+		[CCode (cname = "clutter_actor_get_x")]
+		get {
+			if (!this.easing && this.x_turn == Gsr.Client.Rpc.client.turn) {
+				return this.cached_x;
+			}
+			var response = Gsr.Client.Rpc.call_value("Clutter-Actor.get_x", this);
+			this.cached_x = (float) response.retval.get_float();
+			this.x_turn = this.easing ? 0 : Gsr.Client.Rpc.client.turn;
+			return this.cached_x;
+		}
+		[CCode (cname = "clutter_actor_set_x")]
+		set {
+			this.cached_x = value;
+			this.x_turn = this.easing ? 0 : Gsr.Client.Rpc.client.turn;
+			Gsr.Client.Rpc.call_value("Clutter-Actor.set_x", this, OLLMrpc.args("f", (double) value));
+		}
+	}
+
+	public float y {
+		[CCode (cname = "clutter_actor_get_y")]
+		get {
+			if (!this.easing && this.y_turn == Gsr.Client.Rpc.client.turn) {
+				return this.cached_y;
+			}
+			var response = Gsr.Client.Rpc.call_value("Clutter-Actor.get_y", this);
+			this.cached_y = (float) response.retval.get_float();
+			this.y_turn = this.easing ? 0 : Gsr.Client.Rpc.client.turn;
+			return this.cached_y;
+		}
+		[CCode (cname = "clutter_actor_set_y")]
+		set {
+			this.cached_y = value;
+			this.y_turn = this.easing ? 0 : Gsr.Client.Rpc.client.turn;
+			Gsr.Client.Rpc.call_value("Clutter-Actor.set_y", this, OLLMrpc.args("f", (double) value));
+		}
+	}
+
+	public float width {
+		[CCode (cname = "clutter_actor_get_width")]
+		get {
+			if (!this.easing && this.width_turn == Gsr.Client.Rpc.client.turn) {
+				return this.cached_width;
+			}
+			var response = Gsr.Client.Rpc.call_value("Clutter-Actor.get_width", this);
+			this.cached_width = (float) response.retval.get_float();
+			this.width_turn = this.easing ? 0 : Gsr.Client.Rpc.client.turn;
+			return this.cached_width;
+		}
+		[CCode (cname = "clutter_actor_set_width")]
+		set {
+			this.cached_width = value;
+			this.width_turn = this.easing ? 0 : Gsr.Client.Rpc.client.turn;
+			Gsr.Client.Rpc.call_value("Clutter-Actor.set_width", this, OLLMrpc.args("f", (double) value));
+		}
+	}
+
+	public float height {
+		[CCode (cname = "clutter_actor_get_height")]
+		get {
+			if (!this.easing && this.height_turn == Gsr.Client.Rpc.client.turn) {
+				return this.cached_height;
+			}
+			var response = Gsr.Client.Rpc.call_value("Clutter-Actor.get_height", this);
+			this.cached_height = (float) response.retval.get_float();
+			this.height_turn = this.easing ? 0 : Gsr.Client.Rpc.client.turn;
+			return this.cached_height;
+		}
+		[CCode (cname = "clutter_actor_set_height")]
+		set {
+			this.cached_height = value;
+			this.height_turn = this.easing ? 0 : Gsr.Client.Rpc.client.turn;
+			Gsr.Client.Rpc.call_value("Clutter-Actor.set_height", this, OLLMrpc.args("f", (double) value));
+		}
+	}
+
+	public void set_position(float x, float y)
+	{
+		this.cached_x = x;
+		this.cached_y = y;
+		this.x_turn = this.easing ? 0 : Gsr.Client.Rpc.client.turn;
+		this.y_turn = this.x_turn;
+		Gsr.Client.Rpc.call_value("Clutter-Actor.set_position", this,
+			OLLMrpc.args("ff", (double) x, (double) y));
+	}
+
+	public void set_size(float width, float height)
+	{
+		this.cached_width = width;
+		this.cached_height = height;
+		this.width_turn = this.easing ? 0 : Gsr.Client.Rpc.client.turn;
+		this.height_turn = this.width_turn;
+		Gsr.Client.Rpc.call_value("Clutter-Actor.set_size", this,
+			OLLMrpc.args("ff", (double) width, (double) height));
+	}
+
+	public GLib.List<Actor> get_children()
+	{
+		var list = new GLib.List<Actor>();
+		if (this.children_turn == Gsr.Client.Rpc.client.turn) {
+			foreach (var child in this.children_cache.data) {
+				list.append(child);
+			}
+			return list;
+		}
+		var response = Gsr.Client.Rpc.call_value("Clutter-Actor.get_children", this);
+		this.children_cache.length = 0;
+		this.children_turn = Gsr.Client.Rpc.client.turn;
+		if (!response.retval.type().is_a(typeof(Gee.ArrayList))) {
+			return list;
+		}
+		foreach (var obj in (Gee.ArrayList<GLib.Object>) response.retval.get_object()) {
+			var child = (Actor) obj;
+			child.cached_parent = this;
+			child.cached_parent_turn = Gsr.Client.Rpc.client.turn;
+			this.children_cache.add(child);
+			list.append(child);
+		}
+		return list;
+	}
+
+	public Actor? first_child {
+		[CCode (cname = "clutter_actor_get_first_child")]
+		get {
+			if (this.children_turn == Gsr.Client.Rpc.client.turn) {
+				return this.children_cache.length > 0 ? this.children_cache.get(0) : null;
+			}
+			var response = Gsr.Client.Rpc.call_value("Clutter-Actor.get_first_child", this);
+			if (response.retval.type() == GLib.Type.INVALID) {
+				return null;
+			}
+			return (Actor) response.retval.get_object();
+		}
+	}
+
+	public unowned Actor? get_next_sibling()
+	{
+		var idx = 0u;
+		if (this.cached_parent != null
+				&& this.cached_parent_turn == Gsr.Client.Rpc.client.turn
+				&& this.cached_parent.children_turn == Gsr.Client.Rpc.client.turn
+				&& this.cached_parent.children_cache.find(this, out idx)) {
+			return idx + 1 < this.cached_parent.children_cache.length
+				? this.cached_parent.children_cache.get(idx + 1) : null;
+		}
+		var response = Gsr.Client.Rpc.call_value("Clutter-Actor.get_next_sibling", this);
+		if (response.retval.type() == GLib.Type.INVALID) {
+			return null;
+		}
+		return (Actor) response.retval.get_object();
+	}
+
+	public void set_child_at_index(Actor child, int32 index_)
+	{
+		if (this.children_turn != Gsr.Client.Rpc.client.turn) {
+			this.children_cache.length = 0;
+			Gsr.Client.Rpc.call_value("Clutter-Actor.set_child_at_index", this,
+				OLLMrpc.args("oi", child, (int) index_));
+			return;
+		}
+		var target = index_ < 0 || index_ >= this.children_cache.length
+			? this.children_cache.length - 1 : (int) index_;
+		if (this.children_cache.length > 0 && this.children_cache.get((uint) target) == child) {
+			return;
+		}
+		Gsr.Client.Rpc.call_value("Clutter-Actor.set_child_at_index", this,
+			OLLMrpc.args("oi", child, (int) index_));
+		if (this.children_turn != Gsr.Client.Rpc.client.turn) {
+			return;
+		}
+		var cur = 0u;
+		if (!this.children_cache.find(child, out cur)) {
+			this.children_turn = 0;
+			this.children_cache.length = 0;
+			return;
+		}
+		this.children_cache.remove_index(cur);
+		var ins = index_ < 0 || index_ >= this.children_cache.length
+			? this.children_cache.length : (int) index_;
+		this.children_cache.insert(ins, child);
+	}
+
+	public void add_child(Actor child)
+	{
+		this.children_turn = 0;
+		this.children_cache.length = 0;
+		Gsr.Client.Rpc.call_value("Clutter-Actor.add_child", this, OLLMrpc.args("o", child));
+	}
+
+	public void insert_child_at_index(Actor child, int32 index_)
+	{
+		this.children_turn = 0;
+		this.children_cache.length = 0;
+		Gsr.Client.Rpc.call_value("Clutter-Actor.insert_child_at_index", this,
+			OLLMrpc.args("oi", child, (int) index_));
+	}
+
+	public void insert_child_above(Actor child, Actor? sibling)
+	{
+		this.children_turn = 0;
+		this.children_cache.length = 0;
+		Gsr.Client.Rpc.call_value("Clutter-Actor.insert_child_above", this,
+			OLLMrpc.args("oo", child, sibling));
+	}
+
+	public void insert_child_below(Actor child, Actor? sibling)
+	{
+		this.children_turn = 0;
+		this.children_cache.length = 0;
+		Gsr.Client.Rpc.call_value("Clutter-Actor.insert_child_below", this,
+			OLLMrpc.args("oo", child, sibling));
+	}
+
+	public void remove_child(Actor child)
+	{
+		this.children_turn = 0;
+		this.children_cache.length = 0;
+		child.cached_parent = null;
+		child.cached_parent_turn = 0;
+		Gsr.Client.Rpc.call_value("Clutter-Actor.remove_child", this, OLLMrpc.args("o", child));
+	}
+
+	public void remove_all_children()
+	{
+		this.children_turn = 0;
+		this.children_cache.length = 0;
+		Gsr.Client.Rpc.call_value("Clutter-Actor.remove_all_children", this);
+	}
+
+	public void replace_child(Actor old_child, Actor new_child)
+	{
+		this.children_turn = 0;
+		this.children_cache.length = 0;
+		old_child.cached_parent = null;
+		old_child.cached_parent_turn = 0;
+		Gsr.Client.Rpc.call_value("Clutter-Actor.replace_child", this,
+			OLLMrpc.args("oo", old_child, new_child));
+	}
+
+	public void set_child_above_sibling(Actor child, Actor? sibling)
+	{
+		this.children_turn = 0;
+		this.children_cache.length = 0;
+		Gsr.Client.Rpc.call_value("Clutter-Actor.set_child_above_sibling", this,
+			OLLMrpc.args("oo", child, sibling));
+	}
+
+	public void set_child_below_sibling(Actor child, Actor? sibling)
+	{
+		this.children_turn = 0;
+		this.children_cache.length = 0;
+		Gsr.Client.Rpc.call_value("Clutter-Actor.set_child_below_sibling", this,
+			OLLMrpc.args("oo", child, sibling));
 	}
 
 	/**
@@ -953,6 +1417,10 @@
 		}
 		set {
 			this.allocation_priv = value;
+			this.x_turn = 0;
+			this.y_turn = 0;
+			this.width_turn = 0;
+			this.height_turn = 0;
 			this.notify_property("allocation");
 		}
 	}
@@ -975,6 +1443,10 @@
 		[CCode (cname = "gsr_clutter_actor_note_allocation")]
 		set {
 			this.allocation_priv = value;
+			this.x_turn = 0;
+			this.y_turn = 0;
+			this.width_turn = 0;
+			this.height_turn = 0;
 		}
 	}
 
@@ -992,6 +1464,10 @@
 	public void relay_allocation(ActorBox box)
 	{
 		this.allocation_priv = box;
+		this.x_turn = 0;
+		this.y_turn = 0;
+		this.width_turn = 0;
+		this.height_turn = 0;
 		uint8[] data = new uint8[sizeof(ActorBox)];
 		*((ActorBox*) data) = box;
 		Gsr.Client.Rpc.call_value("Clutter-Actor.set_allocation", this,
@@ -1108,6 +1584,40 @@
 	 * {@code GValue*} as INVALID then copy → type-id-0 CRITICAL. Relay
 	 * like {@code scale_x}; set one axis preserves the others.
 	 */
+	public void get_translation(out float translate_x, out float translate_y, out float translate_z)
+	{
+		if ((this.anim_known & (1u << 0)) != 0) {
+			translate_x = this.cached_tx;
+			translate_y = this.cached_ty;
+			translate_z = this.cached_tz;
+			return;
+		}
+		var response = Gsr.Client.Rpc.call_value("Clutter-Actor.get_translation", this);
+		this.cached_tx = (float) response.args.get(0).get_float();
+		this.cached_ty = (float) response.args.get(1).get_float();
+		this.cached_tz = (float) response.args.get(2).get_float();
+		if (!this.easing) {
+			this.anim_known |= (1u << 0);
+		}
+		translate_x = this.cached_tx;
+		translate_y = this.cached_ty;
+		translate_z = this.cached_tz;
+	}
+
+	public void set_translation(float translate_x, float translate_y, float translate_z)
+	{
+		if (!this.easing && (this.anim_known & (1u << 0)) != 0
+				&& this.cached_tx == translate_x && this.cached_ty == translate_y && this.cached_tz == translate_z) {
+			return;
+		}
+		this.cached_tx = translate_x;
+		this.cached_ty = translate_y;
+		this.cached_tz = translate_z;
+		this.anim_known = this.easing ? (this.anim_known & ~(1u << 0)) : (this.anim_known | (1u << 0));
+		Gsr.Client.Rpc.call_value("Clutter-Actor.set_translation", this,
+			OLLMrpc.args("fff", (double) translate_x, (double) translate_y, (double) translate_z));
+	}
+
 	public float translation_x {
 		get {
 			float tx, ty, tz;
@@ -1144,6 +1654,119 @@
 			float tx, ty, tz;
 			this.get_translation(out tx, out ty, out tz);
 			this.set_translation(tx, ty, value);
+		}
+	}
+
+	public double get_rotation_angle(RotateAxis axis)
+	{
+		switch (axis) {
+			case RotateAxis.x_axis:
+				if ((this.anim_known & (1u << 1)) != 0) {
+					return this.cached_rx;
+				}
+				break;
+
+			case RotateAxis.y_axis:
+				if ((this.anim_known & (1u << 2)) != 0) {
+					return this.cached_ry;
+				}
+				break;
+
+			case RotateAxis.z_axis:
+				if ((this.anim_known & (1u << 3)) != 0) {
+					return this.cached_rz;
+				}
+				break;
+		}
+		var response = Gsr.Client.Rpc.call_value("Clutter-Actor.get_rotation_angle", this,
+			OLLMrpc.args("i", (int) axis));
+		var angle = (double) response.retval.get_double();
+		switch (axis) {
+			case RotateAxis.x_axis:
+				this.cached_rx = angle;
+				if (!this.easing) {
+					this.anim_known |= (1u << 1);
+				}
+				break;
+
+			case RotateAxis.y_axis:
+				this.cached_ry = angle;
+				if (!this.easing) {
+					this.anim_known |= (1u << 2);
+				}
+				break;
+
+			case RotateAxis.z_axis:
+				this.cached_rz = angle;
+				if (!this.easing) {
+					this.anim_known |= (1u << 3);
+				}
+				break;
+		}
+		return angle;
+	}
+
+	public void set_rotation_angle(RotateAxis axis, double angle)
+	{
+		switch (axis) {
+			case RotateAxis.x_axis:
+				if (!this.easing && (this.anim_known & (1u << 1)) != 0 && this.cached_rx == angle) {
+					return;
+				}
+				this.cached_rx = angle;
+				this.anim_known = this.easing ? (this.anim_known & ~(1u << 1)) : (this.anim_known | (1u << 1));
+				break;
+
+			case RotateAxis.y_axis:
+				if (!this.easing && (this.anim_known & (1u << 2)) != 0 && this.cached_ry == angle) {
+					return;
+				}
+				this.cached_ry = angle;
+				this.anim_known = this.easing ? (this.anim_known & ~(1u << 2)) : (this.anim_known | (1u << 2));
+				break;
+
+			case RotateAxis.z_axis:
+				if (!this.easing && (this.anim_known & (1u << 3)) != 0 && this.cached_rz == angle) {
+					return;
+				}
+				this.cached_rz = angle;
+				this.anim_known = this.easing ? (this.anim_known & ~(1u << 3)) : (this.anim_known | (1u << 3));
+				break;
+		}
+		Gsr.Client.Rpc.call_value("Clutter-Actor.set_rotation_angle", this,
+			OLLMrpc.args("id", (int) axis, angle));
+	}
+
+	public double rotation_angle_x {
+		[CCode (cname = "actor_get_rotation_angle_x_gprop")]
+		get {
+			return this.get_rotation_angle(RotateAxis.x_axis);
+		}
+		[CCode (cname = "actor_set_rotation_angle_x_gprop")]
+		set {
+			this.set_rotation_angle(RotateAxis.x_axis, value);
+		}
+	}
+
+	public double rotation_angle_y {
+		[CCode (cname = "actor_get_rotation_angle_y_gprop")]
+		get {
+			return this.get_rotation_angle(RotateAxis.y_axis);
+		}
+		[CCode (cname = "actor_set_rotation_angle_y_gprop")]
+		set {
+			this.set_rotation_angle(RotateAxis.y_axis, value);
+		}
+	}
+
+	public double rotation_angle_z {
+		[CCode (cname = "actor_get_rotation_angle_z_gprop")]
+		get {
+			return this.get_rotation_angle(RotateAxis.z_axis);
+		}
+		[CCode (cname = "actor_set_rotation_angle_z_gprop")]
+		set {
+			this.set_rotation_angle(RotateAxis.z_axis, value);
 		}
 	}
 

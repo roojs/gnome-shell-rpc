@@ -6,13 +6,47 @@
 		 * a per-instance field would reset to null after {@code loadTheme()}.
 		 */
 		private static Gee.HashMap<int, Theme>? themes_by_lid;
+		private static Gee.HashMap<int, ThemeContext>? contexts_by_stage;
+		private int cached_scale_factor = -1;
 
 		public static ThemeContext get_for_stage(Clutter.Stage stage)
 		{
+			var stage_lid = (int) ((OLLMrpc.Live.Interface) stage).rpc_lid;
+			if (stage_lid != 0 && contexts_by_stage != null
+				&& contexts_by_stage.has_key(stage_lid)) {
+				return contexts_by_stage.get(stage_lid);
+			}
 			var response = Gsr.Client.Rpc.call_value(
 				"St-ThemeContext.get_for_stage", null,
 				OLLMrpc.args("o", stage));
-			return (ThemeContext) response.retval.get_object();
+			var ctx = (ThemeContext) response.retval.get_object();
+			if (stage_lid != 0) {
+				if (contexts_by_stage == null) {
+					contexts_by_stage = new Gee.HashMap<int, ThemeContext>();
+				}
+				contexts_by_stage.set(stage_lid, ctx);
+			}
+			return ctx;
+		}
+
+		public int32 scale_factor {
+			[CCode (cname = "st_theme_context_get_scale_factor")]
+			get {
+				if (this.cached_scale_factor > 0) {
+					return this.cached_scale_factor;
+				}
+				var response = Gsr.Client.Rpc.call_value("St-ThemeContext.get_scale_factor", this);
+				this.cached_scale_factor = response.retval.get_int();
+				return this.cached_scale_factor;
+			}
+			[CCode (cname = "st_theme_context_set_scale_factor")]
+			set {
+				if (this.cached_scale_factor == value) {
+					return;
+				}
+				this.cached_scale_factor = value;
+				Gsr.Client.Rpc.call_value("St-ThemeContext.set_scale_factor", this, OLLMrpc.args("i", (int) value));
+			}
 		}
 
 		/**

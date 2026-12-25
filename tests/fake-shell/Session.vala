@@ -29,6 +29,7 @@ namespace Gsr.FakeShell
 		 */
 		public new async void connect() throws GLib.Error
 		{
+			OLLMrpc.rpc_register();
 			Shared.Rectangle.rpc_register();
 			Gsr.Shared.Window.rpc_register();
 			OLLMrpc.Daemon.rpc_register();

@@ -75,4 +75,4 @@ done
 		echo "weston-gsr-autolaunch: install weston-terminal or xterm — mutter-rpc not started"
 	fi
 	exec sleep infinity
-} >>"$LOG_DIR/weston-autolaunch-prove.log" 2>&1
+} >"$LOG_DIR/weston-autolaunch-prove.log" 2>&1

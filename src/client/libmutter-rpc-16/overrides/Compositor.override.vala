@@ -4,13 +4,24 @@
 		 * reuses a proxy already stored for that lease. An actor
 		 * with no window is left out of the list.
 		 */
+		private Gee.ArrayList<WindowActor> window_actors_cache {
+			get; default = new Gee.ArrayList<WindowActor>();
+		}
+		private uint64 window_actors_turn = 0;
+
 		public GLib.List<WindowActor> get_window_actors()
 		{
+			var list = new GLib.List<WindowActor>();
+			if (this.window_actors_turn == Gsr.Client.Rpc.client.turn) {
+				foreach (var actor in this.window_actors_cache) {
+					list.append(actor);
+				}
+				return list;
+			}
 			var response = Gsr.Client.Rpc.call_value(
 				"Meta-Compositor.get_window_actors", this);
-			var list = new GLib.List<WindowActor>();
-			var n = response.args.size;
-			for (var i = 0; i + 1 < n; i += 2) {
+			this.window_actors_cache.clear();
+			for (var i = 0; i + 1 < response.args.size; i += 2) {
 				var actor_val = response.args.get(i);
 				var win_val = response.args.get(i + 1);
 				if (!actor_val.type().is_a(typeof(GLib.Object))
@@ -25,7 +36,9 @@
 				if (actor.bound_meta_window == null) {
 					actor.bound_meta_window = win;
 				}
+				this.window_actors_cache.add(actor);
 				list.append(actor);
 			}
+			this.window_actors_turn = Gsr.Client.Rpc.client.turn;
 			return list;
 		}

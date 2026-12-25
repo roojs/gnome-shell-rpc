@@ -80,6 +80,11 @@ Adjustment.add_transition
 Adjustment.remove_transition
 Adjustment.get_transition
 Adjustment.value
+Adjustment.set_values
+Adjustment.clamp_page
+Adjustment.lower
+Adjustment.upper
+Adjustment.page_size
 
 # GLib.Icon not on object wire — Icon.override via Gsr-St-Icon string form.
 Icon.gicon
@@ -116,6 +121,9 @@ FocusManager.navigate_from_event
 ThemeContext.get_for_stage
 ThemeContext.get_theme
 ThemeContext.set_theme
+ThemeContext.scale_factor
+ThemeContext.get_scale_factor
+ThemeContext.set_scale_factor
 FocusManager.get_for_stage
 Settings.get
 

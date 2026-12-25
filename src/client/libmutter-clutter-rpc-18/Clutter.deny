@@ -169,9 +169,64 @@ Actor.get_scale
 Actor.set_scale
 
 # Actor.override — translation via get/set_translation (set_property GValue wire).
+# Phase 4A: cache pure scalar/transform getters & elide unchanged writes when not easing.
 Actor.translation_x
 Actor.translation_y
 Actor.translation_z
+Actor.get_translation
+Actor.set_translation
+Actor.rotation_angle_x
+Actor.rotation_angle_y
+Actor.rotation_angle_z
+Actor.get_rotation_angle
+Actor.set_rotation_angle
+Actor.pivot_point_z
+Actor.get_pivot_point_z
+Actor.set_pivot_point_z
+Actor.opacity
+Actor.get_opacity
+Actor.set_opacity
+Actor.clip_to_allocation
+Actor.get_clip_to_allocation
+Actor.set_clip_to_allocation
+Actor.text_direction
+Actor.get_text_direction
+Actor.set_text_direction
+Actor.save_easing_state
+Actor.restore_easing_state
+Actor.set_easing_duration
+Actor.add_transition
+Actor.remove_transition
+Actor.remove_all_transitions
+# Phase 4B: turn-scoped geometry & child-list caches + set_child_at_index no-op elision.
+Actor.x
+Actor.get_x
+Actor.set_x
+Actor.y
+Actor.get_y
+Actor.set_y
+Actor.width
+Actor.get_width
+Actor.set_width
+Actor.height
+Actor.get_height
+Actor.set_height
+Actor.set_position
+Actor.set_size
+Actor.get_children
+Actor.first_child
+Actor.get_first_child
+Actor.get_next_sibling
+Actor.set_child_at_index
+Actor.add_child
+Actor.insert_child_at_index
+Actor.insert_child_above
+Actor.insert_child_below
+Actor.remove_child
+Actor.remove_all_children
+Actor.replace_child
+Actor.set_child_above_sibling
+Actor.set_child_below_sibling
 
 # Actor.override — still relay show/hide (Clutter-Actor.show/hide RPC).
 # Deny generated bodies so the hand methods can set the local visible
