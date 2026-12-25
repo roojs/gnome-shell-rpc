@@ -7,16 +7,42 @@
 		private Gee.ArrayList<WindowActor> window_actors_cache {
 			get; default = new Gee.ArrayList<WindowActor>();
 		}
-		private uint64 window_actors_turn = 0;
+		private bool window_actors_known = false;
+		private bool window_actors_wired = false;
 
 		public GLib.List<WindowActor> get_window_actors()
 		{
 			var list = new GLib.List<WindowActor>();
-			if (this.window_actors_turn == Gsr.Client.Rpc.client.turn) {
+			if (this.window_actors_known) {
 				foreach (var actor in this.window_actors_cache) {
 					list.append(actor);
 				}
 				return list;
+			}
+			if (!this.window_actors_wired) {
+				this.window_actors_wired = true;
+				var disp = this.display;
+				if (disp != null) {
+					Gsr.Client.Rpc.ensure_signal_subscribe(disp, "window-created");
+					Gsr.Client.Rpc.ensure_signal_subscribe(disp, "restacked");
+					disp.signal_window_created.connect(() => {
+						this.window_actors_known = false;
+					});
+					disp.signal_restacked.connect(() => {
+						this.window_actors_known = false;
+					});
+				}
+				var group = this.get_window_group();
+				if (group != null) {
+					Gsr.Client.Rpc.ensure_signal_subscribe(group, "child-added");
+					Gsr.Client.Rpc.ensure_signal_subscribe(group, "child-removed");
+					group.signal_child_added.connect(() => {
+						this.window_actors_known = false;
+					});
+					group.signal_child_removed.connect(() => {
+						this.window_actors_known = false;
+					});
+				}
 			}
 			var response = Gsr.Client.Rpc.call_value(
 				"Meta-Compositor.get_window_actors", this);
@@ -39,6 +65,6 @@
 				this.window_actors_cache.add(actor);
 				list.append(actor);
 			}
-			this.window_actors_turn = Gsr.Client.Rpc.client.turn;
+			this.window_actors_known = true;
 			return list;
 		}

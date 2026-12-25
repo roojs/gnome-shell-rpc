@@ -48,7 +48,8 @@
 					this.notified_in_set = true;
 					return;
 				}
-				var same = this.priv_value == value || (this.priv_value != this.priv_value && value != value);
+				var same = this.priv_value == value
+					|| (this.priv_value != this.priv_value && value != value);
 				if (this.priv_value_known && this.transitions.size == 0 && same) {
 					return;
 				}
@@ -61,7 +62,7 @@
 				} catch (GLib.Error e) {
 					this.setting_value = false;
 					this.priv_value_known = false;
-					GLib.warning("St-Adjustment.set_value: %s", e.message);
+					GLib.warning("failed to set value: %s", e.message);
 					return;
 				}
 				this.setting_value = false;
@@ -84,7 +85,8 @@
 			[CCode (cname = "st_adjustment_set_lower")]
 			set {
 				this.priv_value_known = false;
-				Gsr.Client.Rpc.call_value("St-Adjustment.set_lower", this, OLLMrpc.args("d", value));
+				Gsr.Client.Rpc.call_value("St-Adjustment.set_lower", this,
+					OLLMrpc.args("d", value));
 			}
 		}
 
@@ -97,7 +99,8 @@
 			[CCode (cname = "st_adjustment_set_upper")]
 			set {
 				this.priv_value_known = false;
-				Gsr.Client.Rpc.call_value("St-Adjustment.set_upper", this, OLLMrpc.args("d", value));
+				Gsr.Client.Rpc.call_value("St-Adjustment.set_upper", this,
+					OLLMrpc.args("d", value));
 			}
 		}
 
@@ -110,7 +113,8 @@
 			[CCode (cname = "st_adjustment_set_page_size")]
 			set {
 				this.priv_value_known = false;
-				Gsr.Client.Rpc.call_value("St-Adjustment.set_page_size", this, OLLMrpc.args("d", value));
+				Gsr.Client.Rpc.call_value("St-Adjustment.set_page_size", this,
+					OLLMrpc.args("d", value));
 			}
 		}
 
@@ -120,7 +124,8 @@
 			this.notified_in_set = false;
 			this.setting_value = true;
 			try {
-				Gsr.Client.Rpc.call_value("St-Adjustment.clamp_page", this, OLLMrpc.args("dd", lower, upper));
+				Gsr.Client.Rpc.call_value("St-Adjustment.clamp_page", this,
+					OLLMrpc.args("dd", lower, upper));
 			} catch (GLib.Error e) {
 				this.setting_value = false;
 				GLib.warning("failed to clamp page: %s", e.message);
@@ -142,7 +147,8 @@
 			this.setting_value = true;
 			try {
 				Gsr.Client.Rpc.call_value("St-Adjustment.set_values", this,
-					OLLMrpc.args("dddddd", value, lower, upper, step_increment, page_increment, page_size));
+					OLLMrpc.args("dddddd", value, lower, upper,
+						step_increment, page_increment, page_size));
 			} catch (GLib.Error e) {
 				this.setting_value = false;
 				GLib.warning("failed to set values: %s", e.message);

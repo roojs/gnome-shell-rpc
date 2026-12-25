@@ -138,20 +138,19 @@
 	bool clip_to_allocation_known = false;
 	TextDirection cached_text_direction = TextDirection.default;
 	bool text_direction_known = false;
+	/* Bitmask: 0=x, 1=y, 2=width, 3=height. */
+	uint geom_known = 0;
+	uint geom_idle = 0;
 	float cached_x = 0.0f;
-	uint64 x_turn = 0;
 	float cached_y = 0.0f;
-	uint64 y_turn = 0;
 	float cached_width = 0.0f;
-	uint64 width_turn = 0;
 	float cached_height = 0.0f;
-	uint64 height_turn = 0;
 	private GLib.GenericArray<Actor> children_cache {
 		get; default = new GLib.GenericArray<Actor>();
 	}
-	uint64 children_turn = 0;
+	bool children_known = false;
+	bool children_wired = false;
 	weak Actor? cached_parent;
-	uint64 cached_parent_turn = 0;
 
 	/**
 	 * Initial property sets, held until the first call that is
@@ -928,16 +927,17 @@
 			return;
 		}
 		this.priv_destroying = true;
-		this.children_turn = 0;
+		this.children_known = false;
 		this.children_cache.length = 0;
 		if (this.cached_parent != null) {
-			this.cached_parent.children_turn = 0;
+			this.cached_parent.children_known = false;
 			this.cached_parent.children_cache.length = 0;
 		}
-		this.x_turn = 0;
-		this.y_turn = 0;
-		this.width_turn = 0;
-		this.height_turn = 0;
+		this.geom_known = 0;
+		if (this.geom_idle != 0) {
+			GLib.Source.remove(this.geom_idle);
+			this.geom_idle = 0;
+		}
 		unowned string type_name = this.get_type().name();
 		if (type_name.has_prefix("Gjs_")) {
 			GLib.Signal.emit_by_name(this, "destroy");
@@ -994,9 +994,10 @@
 		}
 		this.cached_pivot_x = px;
 		this.cached_pivot_y = py;
-		this.anim_known = this.easing ? (this.anim_known & ~(1u << 4)) : (this.anim_known | (1u << 4));
-		Gsr.Client.Rpc.call_value(
-			"Clutter-Actor.set_pivot_point", this,
+		this.anim_known = this.easing
+			? (this.anim_known & ~(1u << 4))
+			: (this.anim_known | (1u << 4));
+		Gsr.Client.Rpc.call_value("Clutter-Actor.set_pivot_point", this,
 			OLLMrpc.args("ff", pivot_x, pivot_y));
 	}
 
@@ -1015,12 +1016,16 @@
 		}
 		[CCode (cname = "clutter_actor_set_pivot_point_z")]
 		set {
-			if (!this.easing && (this.anim_known & (1u << 5)) != 0 && this.cached_pivot_z == value) {
+			if (!this.easing && (this.anim_known & (1u << 5)) != 0
+				&& this.cached_pivot_z == value) {
 				return;
 			}
 			this.cached_pivot_z = value;
-			this.anim_known = this.easing ? (this.anim_known & ~(1u << 5)) : (this.anim_known | (1u << 5));
-			Gsr.Client.Rpc.call_value("Clutter-Actor.set_pivot_point_z", this, OLLMrpc.args("f", (double) value));
+			this.anim_known = this.easing
+				? (this.anim_known & ~(1u << 5))
+				: (this.anim_known | (1u << 5));
+			Gsr.Client.Rpc.call_value("Clutter-Actor.set_pivot_point_z", this,
+				OLLMrpc.args("f", (double) value));
 		}
 	}
 
@@ -1039,11 +1044,14 @@
 		}
 		[CCode (cname = "clutter_actor_set_opacity")]
 		set {
-			if (!this.easing && (this.anim_known & (1u << 6)) != 0 && this.cached_opacity == value) {
+			if (!this.easing && (this.anim_known & (1u << 6)) != 0
+				&& this.cached_opacity == value) {
 				return;
 			}
 			this.cached_opacity = value;
-			this.anim_known = this.easing ? (this.anim_known & ~(1u << 6)) : (this.anim_known | (1u << 6));
+			this.anim_known = this.easing
+				? (this.anim_known & ~(1u << 6))
+				: (this.anim_known | (1u << 6));
 			Gsr.Client.Clutter.Batch.call_value("Clutter-Actor.set_opacity", this, "opacity",
 				OLLMrpc.args("y", (int) value));
 		}
@@ -1067,7 +1075,8 @@
 			}
 			this.cached_clip_to_allocation = value;
 			this.clip_to_allocation_known = true;
-			Gsr.Client.Rpc.call_value("Clutter-Actor.set_clip_to_allocation", this, OLLMrpc.args("b", value));
+			Gsr.Client.Rpc.call_value("Clutter-Actor.set_clip_to_allocation", this,
+				OLLMrpc.args("b", value));
 		}
 	}
 
@@ -1089,13 +1098,16 @@
 			}
 			this.cached_text_direction = value;
 			this.text_direction_known = (value != TextDirection.default);
-			Gsr.Client.Rpc.call_value("Clutter-Actor.set_text_direction", this, OLLMrpc.args("i", (int) value));
+			Gsr.Client.Rpc.call_value("Clutter-Actor.set_text_direction", this,
+				OLLMrpc.args("i", (int) value));
 		}
 	}
 
 	public void save_easing_state()
 	{
-		var dur = this.easing_durations.length == 0 ? 250u : this.easing_durations[this.easing_durations.length - 1];
+		var dur = this.easing_durations.length == 0
+			? 250u
+			: this.easing_durations[this.easing_durations.length - 1];
 		this.easing_durations += dur;
 		this.easing = dur > 0;
 		Gsr.Client.Rpc.call_value("Clutter-Actor.save_easing_state", this);
@@ -1107,7 +1119,8 @@
 			this.easing_durations[this.easing_durations.length - 1] = msecs;
 			this.easing = msecs > 0;
 		}
-		Gsr.Client.Rpc.call_value("Clutter-Actor.set_easing_duration", this, OLLMrpc.args("u", (uint) msecs));
+		Gsr.Client.Rpc.call_value("Clutter-Actor.set_easing_duration", this,
+			OLLMrpc.args("u", (uint) msecs));
 	}
 
 	public void restore_easing_state()
@@ -1123,106 +1136,187 @@
 	public void add_transition(string name, Transition transition)
 	{
 		this.anim_known = 0;
-		this.x_turn = 0;
-		this.y_turn = 0;
-		this.width_turn = 0;
-		this.height_turn = 0;
-		Gsr.Client.Rpc.call_value("Clutter-Actor.add_transition", this, OLLMrpc.args("so", name, transition));
+		this.geom_known = 0;
+		Gsr.Client.Rpc.call_value("Clutter-Actor.add_transition", this,
+			OLLMrpc.args("so", name, transition));
 	}
 
 	public void remove_transition(string name)
 	{
 		this.anim_known = 0;
-		this.x_turn = 0;
-		this.y_turn = 0;
-		this.width_turn = 0;
-		this.height_turn = 0;
-		Gsr.Client.Rpc.call_value("Clutter-Actor.remove_transition", this, OLLMrpc.args("s", name));
+		this.geom_known = 0;
+		Gsr.Client.Rpc.call_value("Clutter-Actor.remove_transition", this,
+			OLLMrpc.args("s", name));
 	}
 
 	public void remove_all_transitions()
 	{
 		this.anim_known = 0;
-		this.x_turn = 0;
-		this.y_turn = 0;
-		this.width_turn = 0;
-		this.height_turn = 0;
+		this.geom_known = 0;
 		Gsr.Client.Rpc.call_value("Clutter-Actor.remove_all_transitions", this);
 	}
 
 	public float x {
 		[CCode (cname = "clutter_actor_get_x")]
 		get {
-			if (!this.easing && this.x_turn == Gsr.Client.Rpc.client.turn) {
+			if (!this.easing && (this.geom_known & (1u << 0)) != 0) {
 				return this.cached_x;
 			}
 			var response = Gsr.Client.Rpc.call_value("Clutter-Actor.get_x", this);
 			this.cached_x = (float) response.retval.get_float();
-			this.x_turn = this.easing ? 0 : Gsr.Client.Rpc.client.turn;
+			if (this.easing) {
+				return this.cached_x;
+			}
+			this.geom_known |= (1u << 0);
+			if (this.geom_idle != 0) {
+				return this.cached_x;
+			}
+			this.geom_idle = GLib.Idle.add(() => {
+				this.geom_idle = 0;
+				this.geom_known = 0;
+				return GLib.Source.REMOVE;
+			});
 			return this.cached_x;
 		}
 		[CCode (cname = "clutter_actor_set_x")]
 		set {
 			this.cached_x = value;
-			this.x_turn = this.easing ? 0 : Gsr.Client.Rpc.client.turn;
-			Gsr.Client.Rpc.call_value("Clutter-Actor.set_x", this, OLLMrpc.args("f", (double) value));
+			this.geom_known = this.easing
+				? (this.geom_known & ~(1u << 0))
+				: (this.geom_known | (1u << 0));
+			Gsr.Client.Rpc.call_value("Clutter-Actor.set_x", this,
+				OLLMrpc.args("f", (double) value));
+			if (this.easing || this.geom_idle != 0) {
+				return;
+			}
+			this.geom_idle = GLib.Idle.add(() => {
+				this.geom_idle = 0;
+				this.geom_known = 0;
+				return GLib.Source.REMOVE;
+			});
 		}
 	}
 
 	public float y {
 		[CCode (cname = "clutter_actor_get_y")]
 		get {
-			if (!this.easing && this.y_turn == Gsr.Client.Rpc.client.turn) {
+			if (!this.easing && (this.geom_known & (1u << 1)) != 0) {
 				return this.cached_y;
 			}
 			var response = Gsr.Client.Rpc.call_value("Clutter-Actor.get_y", this);
 			this.cached_y = (float) response.retval.get_float();
-			this.y_turn = this.easing ? 0 : Gsr.Client.Rpc.client.turn;
+			if (this.easing) {
+				return this.cached_y;
+			}
+			this.geom_known |= (1u << 1);
+			if (this.geom_idle != 0) {
+				return this.cached_y;
+			}
+			this.geom_idle = GLib.Idle.add(() => {
+				this.geom_idle = 0;
+				this.geom_known = 0;
+				return GLib.Source.REMOVE;
+			});
 			return this.cached_y;
 		}
 		[CCode (cname = "clutter_actor_set_y")]
 		set {
 			this.cached_y = value;
-			this.y_turn = this.easing ? 0 : Gsr.Client.Rpc.client.turn;
-			Gsr.Client.Rpc.call_value("Clutter-Actor.set_y", this, OLLMrpc.args("f", (double) value));
+			this.geom_known = this.easing
+				? (this.geom_known & ~(1u << 1))
+				: (this.geom_known | (1u << 1));
+			Gsr.Client.Rpc.call_value("Clutter-Actor.set_y", this,
+				OLLMrpc.args("f", (double) value));
+			if (this.easing || this.geom_idle != 0) {
+				return;
+			}
+			this.geom_idle = GLib.Idle.add(() => {
+				this.geom_idle = 0;
+				this.geom_known = 0;
+				return GLib.Source.REMOVE;
+			});
 		}
 	}
 
 	public float width {
 		[CCode (cname = "clutter_actor_get_width")]
 		get {
-			if (!this.easing && this.width_turn == Gsr.Client.Rpc.client.turn) {
+			if (!this.easing && (this.geom_known & (1u << 2)) != 0) {
 				return this.cached_width;
 			}
 			var response = Gsr.Client.Rpc.call_value("Clutter-Actor.get_width", this);
 			this.cached_width = (float) response.retval.get_float();
-			this.width_turn = this.easing ? 0 : Gsr.Client.Rpc.client.turn;
+			if (this.easing) {
+				return this.cached_width;
+			}
+			this.geom_known |= (1u << 2);
+			if (this.geom_idle != 0) {
+				return this.cached_width;
+			}
+			this.geom_idle = GLib.Idle.add(() => {
+				this.geom_idle = 0;
+				this.geom_known = 0;
+				return GLib.Source.REMOVE;
+			});
 			return this.cached_width;
 		}
 		[CCode (cname = "clutter_actor_set_width")]
 		set {
 			this.cached_width = value;
-			this.width_turn = this.easing ? 0 : Gsr.Client.Rpc.client.turn;
-			Gsr.Client.Rpc.call_value("Clutter-Actor.set_width", this, OLLMrpc.args("f", (double) value));
+			this.geom_known = this.easing
+				? (this.geom_known & ~(1u << 2))
+				: (this.geom_known | (1u << 2));
+			Gsr.Client.Rpc.call_value("Clutter-Actor.set_width", this,
+				OLLMrpc.args("f", (double) value));
+			if (this.easing || this.geom_idle != 0) {
+				return;
+			}
+			this.geom_idle = GLib.Idle.add(() => {
+				this.geom_idle = 0;
+				this.geom_known = 0;
+				return GLib.Source.REMOVE;
+			});
 		}
 	}
 
 	public float height {
 		[CCode (cname = "clutter_actor_get_height")]
 		get {
-			if (!this.easing && this.height_turn == Gsr.Client.Rpc.client.turn) {
+			if (!this.easing && (this.geom_known & (1u << 3)) != 0) {
 				return this.cached_height;
 			}
 			var response = Gsr.Client.Rpc.call_value("Clutter-Actor.get_height", this);
 			this.cached_height = (float) response.retval.get_float();
-			this.height_turn = this.easing ? 0 : Gsr.Client.Rpc.client.turn;
+			if (this.easing) {
+				return this.cached_height;
+			}
+			this.geom_known |= (1u << 3);
+			if (this.geom_idle != 0) {
+				return this.cached_height;
+			}
+			this.geom_idle = GLib.Idle.add(() => {
+				this.geom_idle = 0;
+				this.geom_known = 0;
+				return GLib.Source.REMOVE;
+			});
 			return this.cached_height;
 		}
 		[CCode (cname = "clutter_actor_set_height")]
 		set {
 			this.cached_height = value;
-			this.height_turn = this.easing ? 0 : Gsr.Client.Rpc.client.turn;
-			Gsr.Client.Rpc.call_value("Clutter-Actor.set_height", this, OLLMrpc.args("f", (double) value));
+			this.geom_known = this.easing
+				? (this.geom_known & ~(1u << 3))
+				: (this.geom_known | (1u << 3));
+			Gsr.Client.Rpc.call_value("Clutter-Actor.set_height", this,
+				OLLMrpc.args("f", (double) value));
+			if (this.easing || this.geom_idle != 0) {
+				return;
+			}
+			this.geom_idle = GLib.Idle.add(() => {
+				this.geom_idle = 0;
+				this.geom_known = 0;
+				return GLib.Source.REMOVE;
+			});
 		}
 	}
 
@@ -1230,42 +1324,76 @@
 	{
 		this.cached_x = x;
 		this.cached_y = y;
-		this.x_turn = this.easing ? 0 : Gsr.Client.Rpc.client.turn;
-		this.y_turn = this.x_turn;
+		this.geom_known = this.easing
+			? (this.geom_known & ~((1u << 0) | (1u << 1)))
+			: (this.geom_known | (1u << 0) | (1u << 1));
 		Gsr.Client.Rpc.call_value("Clutter-Actor.set_position", this,
 			OLLMrpc.args("ff", (double) x, (double) y));
+		if (this.easing || this.geom_idle != 0) {
+			return;
+		}
+		this.geom_idle = GLib.Idle.add(() => {
+			this.geom_idle = 0;
+			this.geom_known = 0;
+			return GLib.Source.REMOVE;
+		});
 	}
 
 	public void set_size(float width, float height)
 	{
 		this.cached_width = width;
 		this.cached_height = height;
-		this.width_turn = this.easing ? 0 : Gsr.Client.Rpc.client.turn;
-		this.height_turn = this.width_turn;
+		this.geom_known = this.easing
+			? (this.geom_known & ~((1u << 2) | (1u << 3)))
+			: (this.geom_known | (1u << 2) | (1u << 3));
 		Gsr.Client.Rpc.call_value("Clutter-Actor.set_size", this,
 			OLLMrpc.args("ff", (double) width, (double) height));
+		if (this.easing || this.geom_idle != 0) {
+			return;
+		}
+		this.geom_idle = GLib.Idle.add(() => {
+			this.geom_idle = 0;
+			this.geom_known = 0;
+			return GLib.Source.REMOVE;
+		});
 	}
 
 	public GLib.List<Actor> get_children()
 	{
 		var list = new GLib.List<Actor>();
-		if (this.children_turn == Gsr.Client.Rpc.client.turn) {
+		if (this.children_known) {
 			foreach (var child in this.children_cache.data) {
 				list.append(child);
 			}
 			return list;
 		}
+		var cacheable = this.get_type().name() != "MetaWindowGroup";
+		if (cacheable && !this.children_wired) {
+			this.children_wired = true;
+			Gsr.Client.Rpc.ensure_signal_subscribe(this, "child-added");
+			Gsr.Client.Rpc.ensure_signal_subscribe(this, "child-removed");
+			this.signal_child_added.connect(() => {
+				this.children_known = false;
+				this.children_cache.length = 0;
+			});
+			this.signal_child_removed.connect((child) => {
+				this.children_known = false;
+				this.children_cache.length = 0;
+				child.cached_parent = null;
+			});
+		}
 		var response = Gsr.Client.Rpc.call_value("Clutter-Actor.get_children", this);
 		this.children_cache.length = 0;
-		this.children_turn = Gsr.Client.Rpc.client.turn;
+		this.children_known = cacheable;
 		if (!response.retval.type().is_a(typeof(Gee.ArrayList))) {
 			return list;
 		}
 		foreach (var obj in (Gee.ArrayList<GLib.Object>) response.retval.get_object()) {
 			var child = (Actor) obj;
-			child.cached_parent = this;
-			child.cached_parent_turn = Gsr.Client.Rpc.client.turn;
-			this.children_cache.add(child);
+			if (cacheable) {
+				child.cached_parent = this;
+				this.children_cache.add(child);
+			}
 			list.append(child);
 		}
 		return list;
@@ -1274,7 +1402,7 @@
 	public Actor? first_child {
 		[CCode (cname = "clutter_actor_get_first_child")]
 		get {
-			if (this.children_turn == Gsr.Client.Rpc.client.turn) {
+			if (this.children_known) {
 				return this.children_cache.length > 0 ? this.children_cache.get(0) : null;
 			}
 			var response = Gsr.Client.Rpc.call_value("Clutter-Actor.get_first_child", this);
@@ -1288,9 +1416,7 @@
 	public unowned Actor? get_next_sibling()
 	{
 		var idx = 0u;
-		if (this.cached_parent != null
-				&& this.cached_parent_turn == Gsr.Client.Rpc.client.turn
-				&& this.cached_parent.children_turn == Gsr.Client.Rpc.client.turn
+		if (this.cached_parent != null && this.cached_parent.children_known
 				&& this.cached_parent.children_cache.find(this, out idx)) {
 			return idx + 1 < this.cached_parent.children_cache.length
 				? this.cached_parent.children_cache.get(idx + 1) : null;
@@ -1304,7 +1430,7 @@
 
 	public void set_child_at_index(Actor child, int32 index_)
 	{
-		if (this.children_turn != Gsr.Client.Rpc.client.turn) {
+		if (!this.children_known) {
 			this.children_cache.length = 0;
 			Gsr.Client.Rpc.call_value("Clutter-Actor.set_child_at_index", this,
 				OLLMrpc.args("oi", child, (int) index_));
@@ -1317,12 +1443,12 @@
 		}
 		Gsr.Client.Rpc.call_value("Clutter-Actor.set_child_at_index", this,
 			OLLMrpc.args("oi", child, (int) index_));
-		if (this.children_turn != Gsr.Client.Rpc.client.turn) {
+		if (!this.children_known) {
 			return;
 		}
 		var cur = 0u;
 		if (!this.children_cache.find(child, out cur)) {
-			this.children_turn = 0;
+			this.children_known = false;
 			this.children_cache.length = 0;
 			return;
 		}
@@ -1334,14 +1460,14 @@
 
 	public void add_child(Actor child)
 	{
-		this.children_turn = 0;
+		this.children_known = false;
 		this.children_cache.length = 0;
 		Gsr.Client.Rpc.call_value("Clutter-Actor.add_child", this, OLLMrpc.args("o", child));
 	}
 
 	public void insert_child_at_index(Actor child, int32 index_)
 	{
-		this.children_turn = 0;
+		this.children_known = false;
 		this.children_cache.length = 0;
 		Gsr.Client.Rpc.call_value("Clutter-Actor.insert_child_at_index", this,
 			OLLMrpc.args("oi", child, (int) index_));
@@ -1349,7 +1475,7 @@
 
 	public void insert_child_above(Actor child, Actor? sibling)
 	{
-		this.children_turn = 0;
+		this.children_known = false;
 		this.children_cache.length = 0;
 		Gsr.Client.Rpc.call_value("Clutter-Actor.insert_child_above", this,
 			OLLMrpc.args("oo", child, sibling));
@@ -1357,7 +1483,7 @@
 
 	public void insert_child_below(Actor child, Actor? sibling)
 	{
-		this.children_turn = 0;
+		this.children_known = false;
 		this.children_cache.length = 0;
 		Gsr.Client.Rpc.call_value("Clutter-Actor.insert_child_below", this,
 			OLLMrpc.args("oo", child, sibling));
@@ -1365,33 +1491,31 @@
 
 	public void remove_child(Actor child)
 	{
-		this.children_turn = 0;
+		this.children_known = false;
 		this.children_cache.length = 0;
 		child.cached_parent = null;
-		child.cached_parent_turn = 0;
 		Gsr.Client.Rpc.call_value("Clutter-Actor.remove_child", this, OLLMrpc.args("o", child));
 	}
 
 	public void remove_all_children()
 	{
-		this.children_turn = 0;
+		this.children_known = false;
 		this.children_cache.length = 0;
 		Gsr.Client.Rpc.call_value("Clutter-Actor.remove_all_children", this);
 	}
 
 	public void replace_child(Actor old_child, Actor new_child)
 	{
-		this.children_turn = 0;
+		this.children_known = false;
 		this.children_cache.length = 0;
 		old_child.cached_parent = null;
-		old_child.cached_parent_turn = 0;
 		Gsr.Client.Rpc.call_value("Clutter-Actor.replace_child", this,
 			OLLMrpc.args("oo", old_child, new_child));
 	}
 
 	public void set_child_above_sibling(Actor child, Actor? sibling)
 	{
-		this.children_turn = 0;
+		this.children_known = false;
 		this.children_cache.length = 0;
 		Gsr.Client.Rpc.call_value("Clutter-Actor.set_child_above_sibling", this,
 			OLLMrpc.args("oo", child, sibling));
@@ -1399,7 +1523,7 @@
 
 	public void set_child_below_sibling(Actor child, Actor? sibling)
 	{
-		this.children_turn = 0;
+		this.children_known = false;
 		this.children_cache.length = 0;
 		Gsr.Client.Rpc.call_value("Clutter-Actor.set_child_below_sibling", this,
 			OLLMrpc.args("oo", child, sibling));
@@ -1417,10 +1541,7 @@
 		}
 		set {
 			this.allocation_priv = value;
-			this.x_turn = 0;
-			this.y_turn = 0;
-			this.width_turn = 0;
-			this.height_turn = 0;
+			this.geom_known = 0;
 			this.notify_property("allocation");
 		}
 	}
@@ -1443,10 +1564,7 @@
 		[CCode (cname = "gsr_clutter_actor_note_allocation")]
 		set {
 			this.allocation_priv = value;
-			this.x_turn = 0;
-			this.y_turn = 0;
-			this.width_turn = 0;
-			this.height_turn = 0;
+			this.geom_known = 0;
 		}
 	}
 
@@ -1464,10 +1582,7 @@
 	public void relay_allocation(ActorBox box)
 	{
 		this.allocation_priv = box;
-		this.x_turn = 0;
-		this.y_turn = 0;
-		this.width_turn = 0;
-		this.height_turn = 0;
+		this.geom_known = 0;
 		uint8[] data = new uint8[sizeof(ActorBox)];
 		*((ActorBox*) data) = box;
 		Gsr.Client.Rpc.call_value("Clutter-Actor.set_allocation", this,
@@ -1483,6 +1598,9 @@
 	 */
 	public void queue_relayout()
 	{
+		for (unowned var p = (Actor?) this; p != null; p = p.cached_parent) {
+			p.geom_known = 0;
+		}
 		if (this.relayout_queued) {
 			return;
 		}
@@ -1607,15 +1725,20 @@
 	public void set_translation(float translate_x, float translate_y, float translate_z)
 	{
 		if (!this.easing && (this.anim_known & (1u << 0)) != 0
-				&& this.cached_tx == translate_x && this.cached_ty == translate_y && this.cached_tz == translate_z) {
+			&& this.cached_tx == translate_x
+			&& this.cached_ty == translate_y
+			&& this.cached_tz == translate_z) {
 			return;
 		}
 		this.cached_tx = translate_x;
 		this.cached_ty = translate_y;
 		this.cached_tz = translate_z;
-		this.anim_known = this.easing ? (this.anim_known & ~(1u << 0)) : (this.anim_known | (1u << 0));
+		this.anim_known = this.easing
+			? (this.anim_known & ~(1u << 0))
+			: (this.anim_known | (1u << 0));
 		Gsr.Client.Rpc.call_value("Clutter-Actor.set_translation", this,
-			OLLMrpc.args("fff", (double) translate_x, (double) translate_y, (double) translate_z));
+			OLLMrpc.args("fff",
+				(double) translate_x, (double) translate_y, (double) translate_z));
 	}
 
 	public float translation_x {
@@ -1710,27 +1833,36 @@
 	{
 		switch (axis) {
 			case RotateAxis.x_axis:
-				if (!this.easing && (this.anim_known & (1u << 1)) != 0 && this.cached_rx == angle) {
+				if (!this.easing && (this.anim_known & (1u << 1)) != 0
+					&& this.cached_rx == angle) {
 					return;
 				}
 				this.cached_rx = angle;
-				this.anim_known = this.easing ? (this.anim_known & ~(1u << 1)) : (this.anim_known | (1u << 1));
+				this.anim_known = this.easing
+					? (this.anim_known & ~(1u << 1))
+					: (this.anim_known | (1u << 1));
 				break;
 
 			case RotateAxis.y_axis:
-				if (!this.easing && (this.anim_known & (1u << 2)) != 0 && this.cached_ry == angle) {
+				if (!this.easing && (this.anim_known & (1u << 2)) != 0
+					&& this.cached_ry == angle) {
 					return;
 				}
 				this.cached_ry = angle;
-				this.anim_known = this.easing ? (this.anim_known & ~(1u << 2)) : (this.anim_known | (1u << 2));
+				this.anim_known = this.easing
+					? (this.anim_known & ~(1u << 2))
+					: (this.anim_known | (1u << 2));
 				break;
 
 			case RotateAxis.z_axis:
-				if (!this.easing && (this.anim_known & (1u << 3)) != 0 && this.cached_rz == angle) {
+				if (!this.easing && (this.anim_known & (1u << 3)) != 0
+					&& this.cached_rz == angle) {
 					return;
 				}
 				this.cached_rz = angle;
-				this.anim_known = this.easing ? (this.anim_known & ~(1u << 3)) : (this.anim_known | (1u << 3));
+				this.anim_known = this.easing
+					? (this.anim_known & ~(1u << 3))
+					: (this.anim_known | (1u << 3));
 				break;
 		}
 		Gsr.Client.Rpc.call_value("Clutter-Actor.set_rotation_angle", this,

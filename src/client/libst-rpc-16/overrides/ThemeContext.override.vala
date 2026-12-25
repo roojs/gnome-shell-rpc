@@ -45,7 +45,8 @@
 					return;
 				}
 				this.cached_scale_factor = value;
-				Gsr.Client.Rpc.call_value("St-ThemeContext.set_scale_factor", this, OLLMrpc.args("i", (int) value));
+				Gsr.Client.Rpc.call_value("St-ThemeContext.set_scale_factor", this,
+					OLLMrpc.args("i", (int) value));
 			}
 		}
 
